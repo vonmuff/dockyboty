@@ -10,6 +10,7 @@ import (
 
 	"dockyboty/internal/auth"
 	"dockyboty/internal/config"
+	"dockyboty/internal/docker"
 	"dockyboty/internal/metrics"
 	"dockyboty/internal/server"
 	"dockyboty/web"
@@ -43,8 +44,16 @@ func main() {
 	collector := metrics.NewCollector(cfg.HostProc, cfg.HostRoot, 2*time.Second, 180)
 	go collector.Run(ctx)
 
+	var dockerClient docker.Client
+	if cfg.MockDocker {
+		logger.Info("using mock docker client")
+		dockerClient = docker.NewMockClient()
+	} else {
+		dockerClient = docker.NewClient(cfg.DockerSocket)
+	}
+
 	verifier := auth.NewVerifier(cfg.BotToken, cfg.AdminID, cfg.AuthMaxAge, cfg.DevAuthBypass)
-	srv := server.New(cfg.ListenAddr, verifier, collector, staticFS, logger)
+	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, staticFS, logger)
 
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server exited with error", "err", err)
