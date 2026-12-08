@@ -2,19 +2,31 @@
 
 Ультралёгкий карманный Telegram Ops-пульт (Telegram Bot + Telegram Mini App) для мониторинга и управления VPS и Docker-контейнерами.
 
-Спроектирован для работы на слабых серверах вроде **Azure B1s (1 GB RAM, 2 vCPU)** с потреблением памяти **~15–25 MB RAM**.
+Спроектирован для слабых серверов вроде **Azure B1s (1 GB RAM, 2 vCPU)** с потреблением памяти **~15–25 MB RAM** и итоговым Docker-образом **~8 MB**.
 
 ## Возможности
-- **Telegram-бот** с жёстким whitelist по `ADMIN_ID` для быстрых команд и открытия Mini App.
-- **Telegram Mini App** с 4 вкладками: `Сервер` · `Контейнеры` · `Логи` · `Алерты`.
-- **Live-метрики хоста**: CPU, RAM, Load Average, Disk, сеть и графики в реальном времени по WebSocket.
-- **Управление Docker**: просмотр статуса, `start` / `stop` / `restart`, live-tail логов контейнеров.
-- **Проактивные алерты**: уведомления в Telegram при падении контейнеров, заполнении диска/RAM и скором истечении SSL-сертификатов.
+- **Telegram-бот** с жёстким whitelist по `ADMIN_ID` (`/start` с кнопкой Mini App, `/status` с краткой сводкой).
+- **Telegram Mini App** (4 вкладки: `Сервер` · `Контейнеры` · `Логи` · `Алерты`): 2-фазные свайпы, bottom-sheets, haptic, светлая/тёмная тема, Canvas-графики.
+- **Live-метрики хоста**: CPU, RAM, Swap, Load Average, Disk, сеть RX/TX по WebSocket (`/ws/metrics`) с кольцевым буфером истории в памяти.
+- **Управление Docker**: прямой HTTP-клиент к `/var/run/docker.sock` (`list`, `inspect`, `start/stop/restart`, live-tail логов по `/ws/logs/{id}`).
+- **Проактивные алерты**: падение/OOM контейнеров (Docker Events), пороги RAM/Disk, срок действия SSL-сертификатов, cooldown от спама.
 
-## Стек
-- **Backend**: Go (один статический бинарник, чтение `/proc`, прямой HTTP-клиент к `/var/run/docker.sock`, встроенный фронтенд через `embed.FS`).
-- **Frontend**: Vanilla HTML / CSS / ES Modules, Canvas-графики, адаптация под Telegram WebApp (темы, haptic, bottom-sheets, свайпы).
-- **Deploy**: Docker Compose за Nginx TLS.
+## Локальный запуск (без Docker и Telegram)
+```bash
+DEV_AUTH_BYPASS=true MOCK_DOCKER=true go run ./cmd/dockyboty
+```
+Открой `http://localhost:8080` в браузере.
 
-## Статус
-Проект в начальной стадии разработки (`v0.1.0` — MVP).
+## Деплой на VPS (Azure B1s)
+1. На сервере создай директорию (например `/opt/dockyboty`), скопируй туда `docker-compose.yml` и создай `.env` на основе `.env.example` (обязательно укажи `TELEGRAM_BOT_TOKEN`, `ADMIN_ID`, `WEBAPP_URL`, `DEV_AUTH_BYPASS=false`).
+2. Настрой Nginx TLS по примеру [deploy/nginx.conf.example](deploy/nginx.conf.example) (важно: проксирование `/ws/` с `Upgrade`/`Connection` и `proxy_read_timeout 3600s`).
+3. Запусти контейнер:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+
+## Автодеплой (GitHub Actions → GHCR → SSH)
+Workflow [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) на каждый push в `main`:
+1. Прогоняет `go test -race ./...` и проверяет статическую сборку.
+2. Собирает образ в GitHub Actions (не нагружая B1s!) и пушит в `ghcr.io/<owner>/dockyboty:latest`.
+3. Если в репозитории добавлена переменная `DEPLOY_ENABLED=true` и секреты `SSH_HOST`, `SSH_USER`, `SSH_KEY` (опционально `SSH_PORT`, `DEPLOY_PATH`), автоматически обновляет контейнер на сервере.
