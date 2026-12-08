@@ -1,5 +1,5 @@
 import { createSheet } from './sheet.js';
-import { attachTabSwipe } from './swipe.js';
+import { createTabSwipeController } from './swipe.js';
 import { createServerView } from './views/server.js';
 import { createContainersView } from './views/containers.js';
 import { createLogsView } from './views/logs.js';
@@ -107,9 +107,8 @@ const alertsView = createAlertsView(viewEls[3], {
     },
 });
 
-function switchTab(nextIdx) {
+function applyActiveTab(nextIdx) {
     if (nextIdx < 0 || nextIdx >= TABS.length || nextIdx === activeIndex) return;
-    haptic('selection');
     activeIndex = nextIdx;
 
     indicator.style.transform = `translate3d(${activeIndex * 100}%, 0, 0)`;
@@ -131,15 +130,21 @@ function switchTab(nextIdx) {
     if (activeIndex === 3) alertsView.refresh();
 }
 
-tabBtns.forEach((btn, idx) => {
-    btn.addEventListener('click', () => switchTab(idx));
-});
-
-attachTabSwipe(document.getElementById('viewport'), {
+const sheetBackdrop = document.getElementById('sheet-backdrop');
+const swipeCtrl = createTabSwipeController(document.getElementById('viewport'), {
     getActiveIndex: () => activeIndex,
     getTabCount: () => TABS.length,
-    getActiveView: () => viewEls[activeIndex],
-    onSwitch: switchTab,
+    isBlocked: () => sheetBackdrop.classList.contains('open'),
+    onApplyTab: applyActiveTab,
+    haptic,
+});
+
+function switchTab(nextIdx) {
+    swipeCtrl.animateTo(nextIdx);
+}
+
+tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => switchTab(idx));
 });
 
 themeBtn.addEventListener('click', () => {
