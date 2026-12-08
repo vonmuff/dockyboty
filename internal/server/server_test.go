@@ -16,7 +16,7 @@ func TestServer_HealthzAndStaticAndAuth(t *testing.T) {
 		"index.html": {Data: []byte("<html>DockyBoty</html>")},
 	}
 	verifier := auth.NewVerifier("token", 123, time.Hour, false)
-	srv := New(":0", verifier, nil, staticFS, nil)
+	srv := New(":0", verifier, nil, nil, staticFS, nil)
 
 	// /healthz is public
 	rec := httptest.NewRecorder()
