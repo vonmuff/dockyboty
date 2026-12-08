@@ -41,18 +41,34 @@ function toast(msg) {
 
 // Theme management
 const themeBtn = document.getElementById('theme-btn');
-const sunIcon = document.getElementById('theme-icon-sun');
-const moonIcon = document.getElementById('theme-icon-moon');
+let themeAnimTimer = null;
 
 let currentTheme = localStorage.getItem('dockyboty_theme') || tg?.colorScheme || 'dark';
-function applyTheme(theme) {
-    currentTheme = theme === 'light' ? 'light' : 'dark';
+function applyTheme(theme, animate = false) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    if (animate) {
+        document.documentElement.classList.add('theme-transitioning');
+        if (themeAnimTimer) clearTimeout(themeAnimTimer);
+        themeAnimTimer = setTimeout(() => {
+            document.documentElement.classList.remove('theme-transitioning');
+            themeAnimTimer = null;
+        }, 360);
+    }
+    currentTheme = next;
     document.documentElement.dataset.theme = currentTheme;
-    sunIcon.hidden = currentTheme === 'light';
-    moonIcon.hidden = currentTheme !== 'light';
     localStorage.setItem('dockyboty_theme', currentTheme);
+
+    if (tg) {
+        const bg = currentTheme === 'light' ? '#f3f4f7' : '#0f0f13';
+        try {
+            tg.setHeaderColor?.(bg);
+            tg.setBackgroundColor?.(bg);
+        } catch {
+            // ignore unsupported Telegram client version
+        }
+    }
 }
-applyTheme(currentTheme);
+applyTheme(currentTheme, false);
 
 // Header scroll shadow
 const headerEl = document.getElementById('app-header');
@@ -149,7 +165,7 @@ tabBtns.forEach((btn, idx) => {
 
 themeBtn.addEventListener('click', () => {
     haptic('light');
-    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    applyTheme(currentTheme === 'dark' ? 'light' : 'dark', true);
     requestAnimationFrame(() => serverView.redraw());
 });
 

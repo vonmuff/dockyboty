@@ -37,6 +37,20 @@ input, select, .log-output {
     font-family: var(--font-mono);
 }
 
+/* Smooth full-UI color scheme transition (active only during toggle) */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+    transition:
+        background-color 0.34s ease,
+        color 0.34s ease,
+        border-color 0.34s ease,
+        box-shadow 0.34s ease,
+        fill 0.34s ease,
+        stroke 0.34s ease !important;
+}
+
 /* Header & Tabs */
 .app-header {
     position: sticky;
@@ -130,6 +144,41 @@ input, select, .log-output {
 .icon-btn:active {
     transform: scale(0.92);
     background: var(--surface-chip-hover);
+}
+
+.theme-btn {
+    position: relative;
+    overflow: hidden;
+}
+
+.theme-icon {
+    position: absolute;
+    transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+/* Dark theme (night): show sun */
+:root[data-theme="dark"] .theme-icon-sun,
+:root:not([data-theme="light"]) .theme-icon-sun {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+}
+
+:root[data-theme="dark"] .theme-icon-moon,
+:root:not([data-theme="light"]) .theme-icon-moon {
+    opacity: 0;
+    transform: scale(0.45) rotate(-90deg);
+}
+
+/* Light theme (day): show moon */
+:root[data-theme="light"] .theme-icon-sun {
+    opacity: 0;
+    transform: scale(0.45) rotate(90deg);
+}
+
+:root[data-theme="light"] .theme-icon-moon {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
 }
 
 .tab-bar {
