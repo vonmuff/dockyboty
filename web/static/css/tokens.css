@@ -12,10 +12,12 @@
     --accent-fg: #11111b;
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
 
-    --blue: #60a5fa;
+    --blue: #89b4fa;
     --blue-soft: color-mix(in srgb, var(--blue) 16%, transparent);
-    --purple: #a78bfa;
+    --purple: #b4befe;
     --purple-soft: color-mix(in srgb, var(--purple) 16%, transparent);
+    --pink: #f5a9d0;
+    --pink-soft: color-mix(in srgb, var(--pink) 16%, transparent);
     --warning: #f59e0b;
     --warning-soft: color-mix(in srgb, var(--warning) 16%, transparent);
     --danger: var(--tg-theme-destructive-text-color, #ef4444);
@@ -42,6 +44,9 @@
     --accent: #16a36a;
     --accent-hover: #138a59;
     --accent-fg: #ffffff;
+    --blue: #2563eb;
+    --purple: #6366f1;
+    --pink: #db2777;
     --text-primary: #111827;
     --text-secondary: #6b7280;
     --border-subtle: rgba(17, 24, 39, 0.08);

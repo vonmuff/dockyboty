@@ -1,6 +1,6 @@
 import { createReconnectingWS } from '../api.js';
 import { LiveChart } from '../chart.js';
-import { escapeHtml, formatBytes, formatRate, formatUptime } from '../format.js';
+import { formatBytes, formatRate, formatUptime } from '../format.js';
 
 export function createServerView(container, { onConnectionStatus }) {
     container.innerHTML = `
@@ -12,126 +12,219 @@ export function createServerView(container, { onConnectionStatus }) {
             <div class="load-pill" id="srv-load">load —</div>
         </div>
 
-        <div class="kpi-grid">
-            <div class="kpi-card">
-                <div class="kpi-label"><span>CPU</span><span class="mono" id="srv-cores">—</span></div>
-                <div class="kpi-value" id="srv-cpu">—%</div>
-                <div class="progress-track"><div class="progress-fill" id="bar-cpu" style="width:0%"></div></div>
-                <div class="kpi-meta" id="srv-cpu-meta">load1 —</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-label"><span>RAM</span><span class="mono" id="srv-swap">swap —</span></div>
-                <div class="kpi-value" id="srv-ram">—%</div>
-                <div class="progress-track"><div class="progress-fill" id="bar-ram" style="width:0%"></div></div>
-                <div class="kpi-meta" id="srv-ram-meta">— / —</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-label"><span>Диск</span><span class="mono">/</span></div>
-                <div class="kpi-value" id="srv-disk">—%</div>
-                <div class="progress-track"><div class="progress-fill" id="bar-disk" style="width:0%"></div></div>
-                <div class="kpi-meta" id="srv-disk-meta">— / —</div>
-            </div>
-            <div class="kpi-card">
-                <div class="kpi-label"><span>Сеть</span><span class="mono">RX/TX</span></div>
-                <div class="kpi-value" id="srv-net-rx" style="font-size:16px">—</div>
-                <div class="kpi-meta" id="srv-net-tx">↑ —</div>
-                <div class="kpi-meta" id="srv-net-total">Σ —</div>
-            </div>
-        </div>
-
-        <div class="card chart-card">
-            <div class="chart-head">
-                <span class="chart-title">CPU %</span>
-                <span class="chart-val" id="chart-cpu-val">—</span>
+        <article class="card metric-card">
+            <div class="metric-head">
+                <span class="metric-head-icon c-accent">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+                        <path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/>
+                    </svg>
+                </span>
+                <span class="metric-head-title">CPU</span>
             </div>
             <canvas class="chart-canvas" id="chart-cpu"></canvas>
-        </div>
+            <div class="metric-rows">
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-accent">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        </span>
+                        Usage
+                    </span>
+                    <span class="metric-row-val c-accent" id="srv-cpu">—%</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-muted">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                        </span>
+                        Load Avg
+                    </span>
+                    <span class="metric-row-val" id="srv-load-row">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-muted">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                        </span>
+                        Cores
+                    </span>
+                    <span class="metric-row-val c-muted" id="srv-cores">—</span>
+                </div>
+            </div>
+        </article>
 
-        <div class="card chart-card">
-            <div class="chart-head">
-                <span class="chart-title">Память %</span>
-                <span class="chart-val" id="chart-ram-val">—</span>
+        <article class="card metric-card">
+            <div class="metric-head">
+                <span class="metric-head-icon c-blue">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v4m4-4v4m4-4v4m4-4v4"/>
+                    </svg>
+                </span>
+                <span class="metric-head-title">Memory</span>
             </div>
             <canvas class="chart-canvas" id="chart-ram"></canvas>
-        </div>
+            <div class="metric-rows">
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-blue">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20"/></svg>
+                        </span>
+                        Used
+                    </span>
+                    <span class="metric-row-val c-blue" id="srv-ram-used">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-muted">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/></svg>
+                        </span>
+                        Available
+                    </span>
+                    <span class="metric-row-val" id="srv-ram-avail">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-muted">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>
+                        </span>
+                        Swap
+                    </span>
+                    <span class="metric-row-val c-muted" id="srv-swap">—</span>
+                </div>
+            </div>
+        </article>
 
-        <div class="card chart-card">
-            <div class="chart-head">
-                <span class="chart-title">Сеть (RX / TX)</span>
-                <span class="chart-val" id="chart-net-val">—</span>
+        <article class="card metric-card">
+            <div class="metric-head">
+                <span class="metric-head-icon c-purple">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7 20V4m0 0L3 8m4-4l4 4"/><path d="M17 4v16m0 0l4-4m-4 4l-4-4"/>
+                    </svg>
+                </span>
+                <span class="metric-head-title">Network</span>
             </div>
             <canvas class="chart-canvas" id="chart-net"></canvas>
-        </div>
+            <div class="metric-rows">
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-pink">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 19h16"/></svg>
+                        </span>
+                        Download
+                    </span>
+                    <span class="metric-row-val c-pink" id="srv-net-rx">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-purple">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0l-4 4m4-4l4 4"/><path d="M4 19h16"/></svg>
+                        </span>
+                        Upload
+                    </span>
+                    <span class="metric-row-val c-purple" id="srv-net-tx">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">
+                        <span class="metric-row-icon c-muted">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                        </span>
+                        Total
+                    </span>
+                    <span class="metric-row-val c-muted" id="srv-net-total">—</span>
+                </div>
+            </div>
+        </article>
+
+        <article class="card metric-card">
+            <div class="metric-head">
+                <span class="metric-head-icon c-accent">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+                    </svg>
+                </span>
+                <span class="metric-head-title">Disk /</span>
+            </div>
+            <div class="progress-track" style="margin-bottom:12px;height:6px">
+                <div class="progress-fill" id="bar-disk" style="width:0%"></div>
+            </div>
+            <div class="metric-rows">
+                <div class="metric-row">
+                    <span class="metric-row-left">Used</span>
+                    <span class="metric-row-val" id="srv-disk-used">—</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-row-left">Free</span>
+                    <span class="metric-row-val c-muted" id="srv-disk-free">—</span>
+                </div>
+            </div>
+        </article>
     `;
 
     const els = {
         hostname: container.querySelector('#srv-hostname'),
         uptime: container.querySelector('#srv-uptime'),
         load: container.querySelector('#srv-load'),
-        cores: container.querySelector('#srv-cores'),
         cpu: container.querySelector('#srv-cpu'),
-        cpuMeta: container.querySelector('#srv-cpu-meta'),
-        barCpu: container.querySelector('#bar-cpu'),
+        loadRow: container.querySelector('#srv-load-row'),
+        cores: container.querySelector('#srv-cores'),
+        ramUsed: container.querySelector('#srv-ram-used'),
+        ramAvail: container.querySelector('#srv-ram-avail'),
         swap: container.querySelector('#srv-swap'),
-        ram: container.querySelector('#srv-ram'),
-        ramMeta: container.querySelector('#srv-ram-meta'),
-        barRam: container.querySelector('#bar-ram'),
-        disk: container.querySelector('#srv-disk'),
-        diskMeta: container.querySelector('#srv-disk-meta'),
-        barDisk: container.querySelector('#bar-disk'),
         netRx: container.querySelector('#srv-net-rx'),
         netTx: container.querySelector('#srv-net-tx'),
         netTotal: container.querySelector('#srv-net-total'),
-        chartCpuVal: container.querySelector('#chart-cpu-val'),
-        chartRamVal: container.querySelector('#chart-ram-val'),
-        chartNetVal: container.querySelector('#chart-net-val'),
+        barDisk: container.querySelector('#bar-disk'),
+        diskUsed: container.querySelector('#srv-disk-used'),
+        diskFree: container.querySelector('#srv-disk-free'),
     };
 
-    const cpuChart = new LiveChart(container.querySelector('#chart-cpu'), { color: '#74d4a7', maxVal: 100 });
-    const ramChart = new LiveChart(container.querySelector('#chart-ram'), { color: '#60a5fa', maxVal: 100 });
+    const cpuChart = new LiveChart(container.querySelector('#chart-cpu'), {
+        colorVar: '--accent',
+        maxVal: 100,
+        windowSize: 48,
+    });
+    const ramChart = new LiveChart(container.querySelector('#chart-ram'), {
+        colorVar: '--blue',
+        maxVal: 100,
+        windowSize: 48,
+    });
     const netChart = new LiveChart(container.querySelector('#chart-net'), {
-        color: '#a78bfa',
-        secondaryColor: '#f59e0b',
+        colorVar: '--pink',
+        secondaryColorVar: '--purple',
         autoScale: true,
+        windowSize: 48,
     });
 
     let history = [];
     const maxHistory = 180;
 
-    function setBar(el, pct) {
-        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-        el.style.width = `${clamped}%`;
-        el.classList.toggle('crit', clamped >= 90);
-        el.classList.toggle('warn', clamped >= 75 && clamped < 90);
-    }
-
     function renderSnapshot(snap) {
         if (!snap) return;
         els.hostname.textContent = snap.hostname || 'host';
         els.uptime.textContent = `Uptime: ${formatUptime(snap.uptime_sec)}`;
-        els.load.textContent = `${snap.load1.toFixed(2)} · ${snap.load5.toFixed(2)} · ${snap.load15.toFixed(2)}`;
+        els.load.textContent = `load ${snap.load1.toFixed(2)}`;
 
-        els.cores.textContent = `${snap.cpu_cores} vCPU`;
         els.cpu.textContent = `${snap.cpu_percent.toFixed(1)}%`;
-        els.cpuMeta.textContent = `load1 ${snap.load1.toFixed(2)}`;
-        setBar(els.barCpu, snap.cpu_percent);
+        els.loadRow.textContent = `${snap.load1.toFixed(2)} · ${snap.load5.toFixed(2)} · ${snap.load15.toFixed(2)}`;
+        els.cores.textContent = `${snap.cpu_cores} vCPU`;
 
-        els.ram.textContent = `${snap.mem_percent.toFixed(1)}%`;
-        els.ramMeta.textContent = `${formatBytes(snap.mem_used)} / ${formatBytes(snap.mem_total)}`;
-        els.swap.textContent = snap.swap_total > 0 ? `swap ${formatBytes(snap.swap_used)}` : 'no swap';
-        setBar(els.barRam, snap.mem_percent);
+        els.ramUsed.textContent = `${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)`;
+        els.ramAvail.textContent = `${formatBytes(snap.mem_available)} / ${formatBytes(snap.mem_total)}`;
+        els.swap.textContent = snap.swap_total > 0
+            ? `${formatBytes(snap.swap_used)} / ${formatBytes(snap.swap_total)}`
+            : 'off';
 
-        els.disk.textContent = `${snap.disk_percent.toFixed(1)}%`;
-        els.diskMeta.textContent = `${formatBytes(snap.disk_used)} / ${formatBytes(snap.disk_total)}`;
-        setBar(els.barDisk, snap.disk_percent);
+        els.netRx.textContent = formatRate(snap.net_rx_bytes_sec);
+        els.netTx.textContent = formatRate(snap.net_tx_bytes_sec);
+        els.netTotal.textContent = `↓${formatBytes(snap.net_rx_total)} ↑${formatBytes(snap.net_tx_total)}`;
 
-        els.netRx.textContent = `↓ ${formatRate(snap.net_rx_bytes_sec)}`;
-        els.netTx.textContent = `↑ ${formatRate(snap.net_tx_bytes_sec)}`;
-        els.netTotal.textContent = `Σ ${formatBytes(snap.net_rx_total + snap.net_tx_total)}`;
-
-        els.chartCpuVal.textContent = `${snap.cpu_percent.toFixed(1)}%`;
-        els.chartRamVal.textContent = `${snap.mem_percent.toFixed(1)}%`;
-        els.chartNetVal.textContent = `↓ ${formatRate(snap.net_rx_bytes_sec)} · ↑ ${formatRate(snap.net_tx_bytes_sec)}`;
+        const diskPct = Math.max(0, Math.min(100, Number(snap.disk_percent) || 0));
+        els.barDisk.style.width = `${diskPct}%`;
+        els.barDisk.classList.toggle('crit', diskPct >= 90);
+        els.barDisk.classList.toggle('warn', diskPct >= 75 && diskPct < 90);
+        els.diskUsed.textContent = `${formatBytes(snap.disk_used)} (${diskPct.toFixed(1)}%)`;
+        els.diskFree.textContent = `${formatBytes(snap.disk_free)} / ${formatBytes(snap.disk_total)}`;
     }
 
     function redrawCharts() {

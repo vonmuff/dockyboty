@@ -1,14 +1,22 @@
 /**
- * Lightweight DPR-aware Canvas area/line chart with zero external dependencies.
+ * Crisp angular sparkline/area chart with translucent tinted fill,
+ * clean baseline, no grid clutter, and DPR scaling.
  */
 export class LiveChart {
-    constructor(canvas, { color = '#74d4a7', secondaryColor = null, maxVal = 100, autoScale = false } = {}) {
+    constructor(canvas, {
+        colorVar = '--accent',
+        secondaryColorVar = null,
+        maxVal = 100,
+        autoScale = false,
+        windowSize = 48,
+    } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
-        this.color = color;
-        this.secondaryColor = secondaryColor;
+        this.colorVar = colorVar;
+        this.secondaryColorVar = secondaryColorVar;
         this.maxVal = maxVal;
         this.autoScale = autoScale;
+        this.windowSize = windowSize;
         this.seriesA = [];
         this.seriesB = [];
     }
@@ -17,6 +25,12 @@ export class LiveChart {
         this.seriesA = seriesA || [];
         this.seriesB = seriesB || [];
         this.draw();
+    }
+
+    resolveColor(cssVar, fallback) {
+        if (!cssVar) return fallback;
+        const val = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
+        return val || fallback;
     }
 
     draw() {
@@ -39,75 +53,102 @@ export class LiveChart {
         const height = rect.height;
         ctx.clearRect(0, 0, width, height);
 
-        const padTop = 8;
-        const padBottom = 8;
-        const plotH = height - padTop - padBottom;
+        const padTop = 6;
+        const padBottom = 2;
+        const baseY = height - padBottom;
+        const plotH = baseY - padTop;
 
-        // Grid lines
-        const styles = getComputedStyle(document.documentElement);
-        const gridColor = styles.getPropertyValue('--border-subtle').trim() || 'rgba(255,255,255,0.08)';
-        ctx.strokeStyle = gridColor;
-        ctx.lineWidth = 1;
-        for (let i = 0; i <= 2; i++) {
-            const y = padTop + (plotH / 2) * i;
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(width, y);
-            ctx.stroke();
-        }
+        const primaryColor = this.resolveColor(this.colorVar, '#74d4a7');
+        const secondaryColor = this.secondaryColorVar ? this.resolveColor(this.secondaryColorVar, '#b4befe') : null;
+
+        const winA = this.padWindow(this.seriesA);
+        const winB = secondaryColor ? this.padWindow(this.seriesB) : null;
 
         let maxY = this.maxVal;
         if (this.autoScale) {
             let peak = 1;
-            for (const v of this.seriesA) if (v > peak) peak = v;
-            for (const v of this.seriesB) if (v > peak) peak = v;
-            maxY = peak * 1.15;
+            for (const v of winA) if (v > peak) peak = v;
+            if (winB) {
+                for (const v of winB) if (v > peak) peak = v;
+            }
+            maxY = peak * 1.12;
         }
 
-        this.drawSeries(ctx, this.seriesA, this.color, width, padTop, plotH, maxY, true);
-        if (this.secondaryColor && this.seriesB.length > 0) {
-            this.drawSeries(ctx, this.seriesB, this.secondaryColor, width, padTop, plotH, maxY, false);
+        // Subtle baseline across the bottom
+        ctx.strokeStyle = this.withAlpha(primaryColor, 0.45);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        ctx.lineTo(width, baseY);
+        ctx.stroke();
+
+        // Draw secondary series first (behind primary), then primary on top
+        if (secondaryColor && winB) {
+            this.drawAngularSeries(ctx, winB, secondaryColor, width, baseY, plotH, maxY, 0.16);
         }
+        this.drawAngularSeries(ctx, winA, primaryColor, width, baseY, plotH, maxY, 0.22);
 
         ctx.restore();
     }
 
-    drawSeries(ctx, values, color, width, padTop, plotH, maxY, fillArea) {
-        if (!values || values.length < 2) return;
+    padWindow(arr) {
+        const n = this.windowSize;
+        if (!arr || arr.length === 0) return new Array(n).fill(0);
+        if (arr.length >= n) return arr.slice(-n);
+        const out = new Array(n - arr.length).fill(0);
+        for (let i = 0; i < arr.length; i++) out.push(arr[i]);
+        return out;
+    }
 
+    drawAngularSeries(ctx, values, color, width, baseY, plotH, maxY, fillAlpha) {
+        if (values.length < 2) return;
         const stepX = width / (values.length - 1);
-        const points = values.map((v, i) => ({
-            x: i * stepX,
-            y: padTop + plotH - Math.min(1, Math.max(0, v / maxY)) * plotH,
-        }));
 
-        if (fillArea) {
-            const grad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
-            grad.addColorStop(0, `${color}44`);
-            grad.addColorStop(1, `${color}00`);
-            ctx.beginPath();
-            ctx.moveTo(points[0].x, padTop + plotH);
-            for (const p of points) ctx.lineTo(p.x, p.y);
-            ctx.lineTo(points[points.length - 1].x, padTop + plotH);
-            ctx.closePath();
-            ctx.fillStyle = grad;
-            ctx.fill();
-        }
-
+        // Filled polygon
         ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-            const prev = points[i - 1];
-            const curr = points[i];
-            const midX = (prev.x + curr.x) / 2;
-            ctx.quadraticCurveTo(prev.x, prev.y, midX, (prev.y + curr.y) / 2);
+        ctx.moveTo(0, baseY);
+        for (let i = 0; i < values.length; i++) {
+            const x = i * stepX;
+            const norm = Math.min(1, Math.max(0, (Number(values[i]) || 0) / maxY));
+            const y = baseY - norm * plotH;
+            ctx.lineTo(x, y);
         }
-        const last = points[points.length - 1];
-        ctx.lineTo(last.x, last.y);
+        ctx.lineTo(width, baseY);
+        ctx.closePath();
+        ctx.fillStyle = this.withAlpha(color, fillAlpha);
+        ctx.fill();
+
+        // Crisp angular stroke
+        ctx.beginPath();
+        for (let i = 0; i < values.length; i++) {
+            const x = i * stepX;
+            const norm = Math.min(1, Math.max(0, (Number(values[i]) || 0) / maxY));
+            const y = baseY - norm * plotH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.lineJoin = 'round';
+        ctx.lineWidth = 1.9;
+        ctx.lineJoin = 'bevel';
         ctx.lineCap = 'round';
         ctx.stroke();
+    }
+
+    withAlpha(hexOrRgb, alpha) {
+        const c = hexOrRgb.trim();
+        if (c.startsWith('#') && (c.length === 7 || c.length === 4)) {
+            let r, g, b;
+            if (c.length === 7) {
+                r = parseInt(c.slice(1, 3), 16);
+                g = parseInt(c.slice(3, 5), 16);
+                b = parseInt(c.slice(5, 7), 16);
+            } else {
+                r = parseInt(c[1] + c[1], 16);
+                g = parseInt(c[2] + c[2], 16);
+                b = parseInt(c[3] + c[3], 16);
+            }
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+        return c;
     }
 }
