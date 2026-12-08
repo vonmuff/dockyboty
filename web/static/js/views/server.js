@@ -227,12 +227,13 @@ export function createServerView(container, { onConnectionStatus }) {
         els.diskFree.textContent = `${formatBytes(snap.disk_free)} / ${formatBytes(snap.disk_total)}`;
     }
 
-    function redrawCharts() {
-        cpuChart.setData(history.map((s) => s.cpu_percent));
-        ramChart.setData(history.map((s) => s.mem_percent));
+    function redrawCharts(animate = false) {
+        cpuChart.setData(history.map((s) => s.cpu_percent), [], { animate });
+        ramChart.setData(history.map((s) => s.mem_percent), [], { animate });
         netChart.setData(
             history.map((s) => s.net_rx_bytes_sec),
-            history.map((s) => s.net_tx_bytes_sec)
+            history.map((s) => s.net_tx_bytes_sec),
+            { animate }
         );
     }
 
@@ -242,24 +243,28 @@ export function createServerView(container, { onConnectionStatus }) {
             if (msg.type === 'init') {
                 history = Array.isArray(msg.history) ? msg.history.slice(-maxHistory) : [];
                 renderSnapshot(msg.current || history[history.length - 1]);
-                redrawCharts();
+                redrawCharts(false);
             } else if (msg.type === 'tick' && msg.snapshot) {
                 history.push(msg.snapshot);
                 if (history.length > maxHistory) history.shift();
                 renderSnapshot(msg.snapshot);
-                redrawCharts();
+                redrawCharts(true);
             }
         },
     });
 
-    window.addEventListener('resize', redrawCharts);
+    const handleResize = () => redrawCharts(false);
+    window.addEventListener('resize', handleResize);
 
     return {
-        redraw: redrawCharts,
-        refresh: redrawCharts,
+        redraw: () => redrawCharts(false),
+        refresh: () => redrawCharts(false),
         destroy() {
+            cpuChart.stopLoop();
+            ramChart.stopLoop();
+            netChart.stopLoop();
             ws.close();
-            window.removeEventListener('resize', redrawCharts);
+            window.removeEventListener('resize', handleResize);
         },
     };
 }
