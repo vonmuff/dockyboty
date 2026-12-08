@@ -1,0 +1,158 @@
+import { createSheet } from './sheet.js';
+import { attachTabSwipe } from './swipe.js';
+import { createServerView } from './views/server.js';
+import { createContainersView } from './views/containers.js';
+import { createLogsView } from './views/logs.js';
+import { createAlertsView } from './views/alerts.js';
+
+const TABS = ['server', 'containers', 'logs', 'alerts'];
+
+const tg = window.Telegram?.WebApp;
+if (tg) {
+    tg.ready();
+    tg.expand();
+    const topInset = tg.safeAreaInset?.top || 0;
+    if (topInset > 0) {
+        document.documentElement.style.setProperty('--tg-top-inset', `${topInset}px`);
+    }
+}
+
+function haptic(type = 'light') {
+    const hf = tg?.HapticFeedback;
+    if (!hf) return;
+    try {
+        if (type === 'selection') hf.selectionChanged();
+        else if (type === 'success' || type === 'warning' || type === 'error') hf.notificationOccurred(type);
+        else hf.impactOccurred(type);
+    } catch {
+        // ignore unsupported client
+    }
+}
+
+// Toast helper
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2400);
+}
+
+// Theme management
+const themeBtn = document.getElementById('theme-btn');
+const sunIcon = document.getElementById('theme-icon-sun');
+const moonIcon = document.getElementById('theme-icon-moon');
+
+let currentTheme = localStorage.getItem('dockyboty_theme') || tg?.colorScheme || 'dark';
+function applyTheme(theme) {
+    currentTheme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = currentTheme;
+    sunIcon.hidden = currentTheme === 'light';
+    moonIcon.hidden = currentTheme !== 'light';
+    localStorage.setItem('dockyboty_theme', currentTheme);
+}
+applyTheme(currentTheme);
+
+// Header scroll shadow
+const headerEl = document.getElementById('app-header');
+window.addEventListener('scroll', () => {
+    headerEl.classList.toggle('scrolled', window.scrollY > 4);
+}, { passive: true });
+
+// Connection indicator
+const connDot = document.getElementById('conn-dot');
+const connBadge = document.getElementById('conn-badge');
+function setConnectionStatus(status) {
+    connDot.classList.remove('online', 'offline');
+    if (status === 'online') {
+        connDot.classList.add('online');
+        connBadge.textContent = 'Live';
+    } else if (status === 'offline') {
+        connDot.classList.add('offline');
+        connBadge.textContent = 'Reconnect...';
+    } else {
+        connBadge.textContent = 'Подключение...';
+    }
+}
+
+// Views & Sheet
+const sheet = createSheet();
+const alertsBadge = document.getElementById('alerts-badge');
+
+const viewEls = TABS.map((name) => document.getElementById(`view-${name}`));
+const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+const indicator = document.getElementById('tab-indicator');
+
+let activeIndex = 0;
+
+const serverView = createServerView(viewEls[0], { onConnectionStatus: setConnectionStatus });
+const logsView = createLogsView(viewEls[2], { haptic });
+const containersView = createContainersView(viewEls[1], {
+    sheet,
+    haptic,
+    toast,
+    onListUpdated(list) {
+        logsView.setContainers(list);
+    },
+    onOpenLogs(containerId) {
+        logsView.selectContainer(containerId);
+        switchTab(2);
+    },
+});
+const alertsView = createAlertsView(viewEls[3], {
+    onCountChange(count) {
+        alertsBadge.hidden = count <= 0;
+        alertsBadge.textContent = count > 99 ? '99+' : String(count);
+    },
+});
+
+function switchTab(nextIdx) {
+    if (nextIdx < 0 || nextIdx >= TABS.length || nextIdx === activeIndex) return;
+    haptic('selection');
+    activeIndex = nextIdx;
+
+    indicator.style.transform = `translate3d(${activeIndex * 100}%, 0, 0)`;
+    tabBtns.forEach((btn, i) => {
+        const isAct = i === activeIndex;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', String(isAct));
+    });
+    viewEls.forEach((el, i) => {
+        const isAct = i === activeIndex;
+        el.hidden = !isAct;
+        el.classList.toggle('active', isAct);
+    });
+
+    // Manage live log WS & refresh views on enter
+    logsView.setActive(activeIndex === 2);
+    if (activeIndex === 0) requestAnimationFrame(() => serverView.redraw());
+    if (activeIndex === 1) containersView.refresh();
+    if (activeIndex === 3) alertsView.refresh();
+}
+
+tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => switchTab(idx));
+});
+
+attachTabSwipe(document.getElementById('viewport'), {
+    getActiveIndex: () => activeIndex,
+    getTabCount: () => TABS.length,
+    getActiveView: () => viewEls[activeIndex],
+    onSwitch: switchTab,
+});
+
+themeBtn.addEventListener('click', () => {
+    haptic('light');
+    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    requestAnimationFrame(() => serverView.redraw());
+});
+
+document.getElementById('refresh-btn').addEventListener('click', () => {
+    haptic('light');
+    if (activeIndex === 0) serverView.refresh();
+    if (activeIndex === 1) containersView.refresh();
+    if (activeIndex === 2) logsView.refresh();
+    if (activeIndex === 3) alertsView.refresh();
+    toast('Обновлено');
+});
