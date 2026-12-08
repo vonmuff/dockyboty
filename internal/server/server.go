@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"dockyboty/internal/auth"
+	"dockyboty/internal/metrics"
 )
 
 // Server serves the Mini App static files, REST API, and WebSocket streams.
@@ -19,12 +20,13 @@ type Server struct {
 	httpServer *http.Server
 	logger     *slog.Logger
 	verifier   *auth.Verifier
+	metrics    metrics.Provider
 	staticFS   fs.FS
 	etag       string
 }
 
 // New constructs the HTTP server with explicit dependencies.
-func New(addr string, verifier *auth.Verifier, staticFS fs.FS, logger *slog.Logger) *Server {
+func New(addr string, verifier *auth.Verifier, metricsProvider metrics.Provider, staticFS fs.FS, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -32,6 +34,7 @@ func New(addr string, verifier *auth.Verifier, staticFS fs.FS, logger *slog.Logg
 	s := &Server{
 		logger:   logger,
 		verifier: verifier,
+		metrics:  metricsProvider,
 		staticFS: staticFS,
 		etag:     computeStaticETag(staticFS),
 	}
@@ -39,6 +42,8 @@ func New(addr string, verifier *auth.Verifier, staticFS fs.FS, logger *slog.Logg
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.Handle("GET /api/me", verifier.Middleware(http.HandlerFunc(s.handleMe)))
+	mux.Handle("GET /api/metrics", verifier.Middleware(http.HandlerFunc(s.handleMetrics)))
+	mux.Handle("GET /ws/metrics", verifier.Middleware(http.HandlerFunc(s.handleWSMetrics)))
 
 	if staticFS != nil {
 		fileServer := http.FileServerFS(staticFS)
