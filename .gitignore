@@ -1,0 +1,29 @@
+# Binaries & build artifacts
+/dockyboty
+/bin/
+/dist/
+*.exe
+*.out
+*.test
+coverage.*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local state & logs
+/data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+/tmp/
