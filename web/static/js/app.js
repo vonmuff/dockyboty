@@ -77,7 +77,7 @@ function setConnectionStatus(status) {
 }
 
 // Views & Sheet
-const sheet = createSheet();
+const sheet = createSheet({ haptic });
 const alertsBadge = document.getElementById('alerts-badge');
 
 const viewEls = TABS.map((name) => document.getElementById(`view-${name}`));
