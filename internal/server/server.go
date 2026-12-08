@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"dockyboty/internal/alerts"
 	"dockyboty/internal/auth"
 	"dockyboty/internal/docker"
 	"dockyboty/internal/metrics"
@@ -23,12 +24,21 @@ type Server struct {
 	verifier   *auth.Verifier
 	metrics    metrics.Provider
 	docker     docker.Client
+	alerts     alerts.Provider
 	staticFS   fs.FS
 	etag       string
 }
 
 // New constructs the HTTP server with explicit dependencies.
-func New(addr string, verifier *auth.Verifier, metricsProvider metrics.Provider, dockerClient docker.Client, staticFS fs.FS, logger *slog.Logger) *Server {
+func New(
+	addr string,
+	verifier *auth.Verifier,
+	metricsProvider metrics.Provider,
+	dockerClient docker.Client,
+	alertsProvider alerts.Provider,
+	staticFS fs.FS,
+	logger *slog.Logger,
+) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -38,6 +48,7 @@ func New(addr string, verifier *auth.Verifier, metricsProvider metrics.Provider,
 		verifier: verifier,
 		metrics:  metricsProvider,
 		docker:   dockerClient,
+		alerts:   alertsProvider,
 		staticFS: staticFS,
 		etag:     computeStaticETag(staticFS),
 	}
@@ -51,6 +62,7 @@ func New(addr string, verifier *auth.Verifier, metricsProvider metrics.Provider,
 	mux.Handle("GET /api/containers/{id}", verifier.Middleware(http.HandlerFunc(s.handleInspectContainer)))
 	mux.Handle("POST /api/containers/{id}/{action}", verifier.Middleware(http.HandlerFunc(s.handleContainerAction)))
 	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))
+	mux.Handle("GET /api/alerts", verifier.Middleware(http.HandlerFunc(s.handleAlerts)))
 
 	if staticFS != nil {
 		fileServer := http.FileServerFS(staticFS)
