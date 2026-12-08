@@ -1,0 +1,139 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"dockyboty/internal/auth"
+)
+
+// Server serves the Mini App static files, REST API, and WebSocket streams.
+type Server struct {
+	httpServer *http.Server
+	logger     *slog.Logger
+	verifier   *auth.Verifier
+	staticFS   fs.FS
+	etag       string
+}
+
+// New constructs the HTTP server with explicit dependencies.
+func New(addr string, verifier *auth.Verifier, staticFS fs.FS, logger *slog.Logger) *Server {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	s := &Server{
+		logger:   logger,
+		verifier: verifier,
+		staticFS: staticFS,
+		etag:     computeStaticETag(staticFS),
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.Handle("GET /api/me", verifier.Middleware(http.HandlerFunc(s.handleMe)))
+
+	if staticFS != nil {
+		fileServer := http.FileServerFS(staticFS)
+		mux.Handle("/", s.staticCacheMiddleware(fileServer))
+	}
+
+	s.httpServer = &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	return s
+}
+
+// Handler returns the underlying HTTP handler (useful for httptest).
+func (s *Server) Handler() http.Handler {
+	return s.httpServer.Handler
+}
+
+// Run starts the HTTP server and shuts it down gracefully when ctx is canceled.
+func (s *Server) Run(ctx context.Context) error {
+	errCh := make(chan error, 1)
+	go func() {
+		s.logger.Info("http server listening", "addr", s.httpServer.Addr)
+		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		s.logger.Info("shutting down http server")
+		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		return <-errCh
+	}
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	user, _ := auth.UserFromContext(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user": user,
+	})
+}
+
+func (s *Server) staticCacheMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Prevent stale ES modules / CSS inside Telegram WebView while still allowing 304 validation.
+		w.Header().Set("Cache-Control", "no-cache")
+		if s.etag != "" {
+			w.Header().Set("ETag", s.etag)
+			if r.Header.Get("If-None-Match") == s.etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func computeStaticETag(staticFS fs.FS) string {
+	if staticFS == nil {
+		return ""
+	}
+	h := sha256.New()
+	_ = fs.WalkDir(staticFS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		data, readErr := fs.ReadFile(staticFS, path)
+		if readErr != nil {
+			return nil
+		}
+		h.Write([]byte(path))
+		h.Write(data)
+		return nil
+	})
+	return `"` + hex.EncodeToString(h.Sum(nil))[:16] + `"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
