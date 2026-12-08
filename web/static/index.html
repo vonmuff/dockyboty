@@ -2,52 +2,78 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>DockyBoty</title>
-    <style>
-        :root {
-            color-scheme: dark;
-            --bg: var(--tg-theme-bg-color, #0f0f13);
-            --text: var(--tg-theme-text-color, #ffffff);
-            --muted: var(--tg-theme-hint-color, #9ca3af);
-            --accent: #74d4a7;
-        }
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            background: var(--bg);
-            color: var(--text);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        }
-        main {
-            text-align: center;
-            padding: 24px;
-        }
-        h1 {
-            margin: 0 0 8px;
-            font-size: 22px;
-        }
-        p {
-            margin: 0;
-            color: var(--muted);
-            font-size: 14px;
-        }
-        .dot {
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--accent);
-            margin-right: 8px;
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
-    <main>
-        <h1><span class="dot"></span>DockyBoty</h1>
-        <p>Mini App backend is running (v0.1.0-dev)</p>
+    <header class="app-header" id="app-header">
+        <div class="header-top">
+            <div class="brand">
+                <span class="brand-dot" id="conn-dot"></span>
+                <span class="brand-title">DockyBoty</span>
+                <span class="conn-badge" id="conn-badge">Подключение...</span>
+            </div>
+            <div class="header-actions">
+                <button class="icon-btn" id="refresh-btn" type="button" aria-label="Обновить">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                        <polyline points="21 3 21 9 15 9"/>
+                    </svg>
+                </button>
+                <button class="icon-btn" id="theme-btn" type="button" aria-label="Сменить тему">
+                    <svg id="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                    </svg>
+                    <svg id="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <nav class="tab-bar" id="tab-bar" role="tablist">
+            <div class="tab-indicator" id="tab-indicator"></div>
+            <button class="tab-btn active" role="tab" data-tab="server" aria-selected="true">Сервер</button>
+            <button class="tab-btn" role="tab" data-tab="containers" aria-selected="false">Контейнеры</button>
+            <button class="tab-btn" role="tab" data-tab="logs" aria-selected="false">Логи</button>
+            <button class="tab-btn" role="tab" data-tab="alerts" aria-selected="false">
+                Алерты<span class="tab-badge" id="alerts-badge" hidden>0</span>
+            </button>
+        </nav>
+    </header>
+
+    <main class="viewport" id="viewport">
+        <section class="tab-view active" id="view-server" data-tab="server"></section>
+        <section class="tab-view" id="view-containers" data-tab="containers" hidden></section>
+        <section class="tab-view" id="view-logs" data-tab="logs" hidden></section>
+        <section class="tab-view" id="view-alerts" data-tab="alerts" hidden></section>
     </main>
+
+    <div class="sheet-backdrop" id="sheet-backdrop" aria-hidden="true">
+        <div class="sheet-panel" id="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle-area" id="sheet-handle">
+                <div class="sheet-handle"></div>
+            </div>
+            <div class="sheet-header">
+                <h2 class="sheet-title" id="sheet-title"></h2>
+                <button class="icon-btn sheet-close" id="sheet-close" type="button" aria-label="Закрыть">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="sheet-body" id="sheet-body"></div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,51 @@
+:root {
+    --font-ui: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --bg-main: var(--tg-theme-bg-color, #0f0f13);
+    --bg-card: var(--tg-theme-secondary-bg-color, #18181f);
+    --bg-card-hover: color-mix(in srgb, var(--bg-card) 86%, var(--text-primary) 14%);
+    --bg-terminal: #0a0b0f;
+
+    --accent: #74d4a7;
+    --accent-hover: #8be0b8;
+    --accent-fg: #11111b;
+    --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+
+    --blue: #60a5fa;
+    --blue-soft: color-mix(in srgb, var(--blue) 16%, transparent);
+    --purple: #a78bfa;
+    --purple-soft: color-mix(in srgb, var(--purple) 16%, transparent);
+    --warning: #f59e0b;
+    --warning-soft: color-mix(in srgb, var(--warning) 16%, transparent);
+    --danger: var(--tg-theme-destructive-text-color, #ef4444);
+    --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+
+    --text-primary: var(--tg-theme-text-color, #ffffff);
+    --text-secondary: var(--tg-theme-hint-color, #9ca3af);
+
+    --border-subtle: color-mix(in srgb, var(--text-primary) 9%, transparent);
+    --surface-chip: color-mix(in srgb, var(--text-primary) 7%, transparent);
+    --surface-chip-hover: color-mix(in srgb, var(--text-primary) 14%, transparent);
+    --bar-shadow: rgba(0, 0, 0, 0.35);
+
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --tg-top-inset: 0px;
+}
+
+:root[data-theme="light"] {
+    --bg-main: #f3f4f7;
+    --bg-card: #ffffff;
+    --bg-terminal: #14161d;
+    --accent: #16a36a;
+    --accent-hover: #138a59;
+    --accent-fg: #ffffff;
+    --text-primary: #111827;
+    --text-secondary: #6b7280;
+    --border-subtle: rgba(17, 24, 39, 0.08);
+    --surface-chip: rgba(17, 24, 39, 0.05);
+    --surface-chip-hover: rgba(17, 24, 39, 0.11);
+    --bar-shadow: rgba(0, 0, 0, 0.09);
+}
