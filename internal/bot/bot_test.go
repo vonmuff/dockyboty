@@ -1,0 +1,89 @@
+package bot
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestBot_WhitelistAndCommands(t *testing.T) {
+	var mu sync.Mutex
+	var sent []map[string]any
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /botTEST_TOKEN/sendMessage", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode sendMessage: %v", err)
+		}
+		mu.Lock()
+		sent = append(sent, body)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	b := New("TEST_TOKEN", 42, "https://ops.example.com", func(_ context.Context) string {
+		return "<b>Status OK</b>"
+	}, nil)
+	b.baseURL = ts.URL
+	b.httpClient = ts.Client()
+
+	ctx := context.Background()
+
+	// Non-admin user must be silently ignored
+	b.handleUpdate(ctx, update{
+		UpdateID: 1,
+		Message: &message{
+			From: &user{ID: 999, FirstName: "Stranger"},
+			Chat: chat{ID: 999},
+			Text: "/start",
+		},
+	})
+	if len(sent) != 0 {
+		t.Fatalf("expected 0 messages for non-admin, got %d", len(sent))
+	}
+
+	// Admin /start -> includes web_app button
+	b.handleUpdate(ctx, update{
+		UpdateID: 2,
+		Message: &message{
+			From: &user{ID: 42, FirstName: "Admin"},
+			Chat: chat{ID: 42},
+			Text: "/start",
+		},
+	})
+	if len(sent) != 1 {
+		t.Fatalf("expected 1 message after /start, got %d", len(sent))
+	}
+	if sent[0]["reply_markup"] == nil {
+		t.Fatal("expected inline web_app keyboard in /start reply")
+	}
+
+	// Admin /status -> uses statusProvider
+	b.handleUpdate(ctx, update{
+		UpdateID: 3,
+		Message: &message{
+			From: &user{ID: 42, FirstName: "Admin"},
+			Chat: chat{ID: 42},
+			Text: "/status",
+		},
+	})
+	if len(sent) != 2 || !strings.Contains(sent[1]["text"].(string), "Status OK") {
+		t.Fatalf("unexpected /status reply: %+v", sent)
+	}
+
+	// SendAlert -> delivers to adminID
+	if err := b.SendAlert(ctx, "<b>RAM High</b>"); err != nil {
+		t.Fatalf("SendAlert: %v", err)
+	}
+	if len(sent) != 3 || int64(sent[2]["chat_id"].(float64)) != 42 {
+		t.Fatalf("unexpected SendAlert payload: %+v", sent[2])
+	}
+}
