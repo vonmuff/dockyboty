@@ -74,7 +74,6 @@ export class LiveChart {
             maxY = peak * 1.12;
         }
 
-        // Subtle baseline across the bottom
         ctx.strokeStyle = this.withAlpha(primaryColor, 0.45);
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -82,7 +81,6 @@ export class LiveChart {
         ctx.lineTo(width, baseY);
         ctx.stroke();
 
-        // Draw secondary series first (behind primary), then primary on top
         if (secondaryColor && winB) {
             this.drawAngularSeries(ctx, winB, secondaryColor, width, baseY, plotH, maxY, 0.16);
         }
@@ -104,21 +102,18 @@ export class LiveChart {
         if (values.length < 2) return;
         const stepX = width / (values.length - 1);
 
-        // Filled polygon
         ctx.beginPath();
         ctx.moveTo(0, baseY);
         for (let i = 0; i < values.length; i++) {
             const x = i * stepX;
             const norm = Math.min(1, Math.max(0, (Number(values[i]) || 0) / maxY));
-            const y = baseY - norm * plotH;
-            ctx.lineTo(x, y);
+            ctx.lineTo(x, baseY - norm * plotH);
         }
         ctx.lineTo(width, baseY);
         ctx.closePath();
         ctx.fillStyle = this.withAlpha(color, fillAlpha);
         ctx.fill();
 
-        // Crisp angular stroke
         ctx.beginPath();
         for (let i = 0; i < values.length; i++) {
             const x = i * stepX;
