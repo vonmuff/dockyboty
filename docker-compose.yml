@@ -1,0 +1,25 @@
+services:
+  dockyboty:
+    image: ghcr.io/vonmuff/dockyboty:latest
+    build: .
+    container_name: dockyboty
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: ":8080"
+      HOST_PROC: "/host/proc"
+      HOST_ROOT: "/host/root"
+      DOCKER_SOCKET: "/var/run/docker.sock"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
