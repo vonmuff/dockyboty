@@ -29,18 +29,20 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
             <button class="chip-btn" data-filter="stopped" type="button">Stopped <span class="mono" id="cnt-stop">0</span></button>
         </div>
         <div class="stack-list" id="cnt-list">
-            ${Array.from({ length: 3 }, () => `
-                <div class="skeleton-card">
-                    <div class="skeleton-left">
-                        <div class="skel skel-dot"></div>
-                        <div class="skel-stack">
-                            <div class="skel skel-line"></div>
-                            <div class="skel skel-line short"></div>
+            <div class="group-section">
+                ${Array.from({ length: 3 }, () => `
+                    <div class="group-row skeleton-row">
+                        <div class="skeleton-left">
+                            <div class="skel skel-dot"></div>
+                            <div class="skel-stack">
+                                <div class="skel skel-line"></div>
+                                <div class="skel skel-line short"></div>
+                            </div>
                         </div>
+                        <div class="skel skel-pill"></div>
                     </div>
-                    <div class="skel skel-pill"></div>
-                </div>
-            `).join('')}
+                `).join('')}
+            </div>
         </div>
     `;
 
@@ -63,44 +65,60 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         render();
     });
 
-    function renderCard(c) {
-        const stateClass = c.state === 'running' ? 'running' : (c.state === 'dead' ? 'crit' : '');
-        const dotClass = c.state === 'running' ? 'running' : (c.state === 'restarting' || c.state === 'paused' ? 'restarting' : (c.state === 'dead' ? 'dead' : ''));
+    function renderRow(c) {
         const { text: cleanStatus, health } = parseHealthFromStatus(c.status);
-        const st = c.state === 'running' ? statsById[c.id] : null;
-        const statsHtml = st
-            ? `<div class="container-stats">
-                   <span class="c-blue">${escapeHtml(formatBytes(st.mem_usage))}</span>
-                   <span class="c-muted">·</span>
-                   <span class="c-accent">${st.cpu_percent.toFixed(1)}% CPU</span>
-               </div>`
-            : '';
+        let dotClass = '';
+        if (health === 'unhealthy' || c.state === 'dead') {
+            dotClass = 'dead';
+        } else if (c.state === 'restarting' || c.state === 'paused' || health === 'starting') {
+            dotClass = 'warn';
+        } else if (c.state === 'running') {
+            dotClass = 'running';
+        }
 
-        let healthPill = '';
-        if (health === 'healthy') {
-            healthPill = `<span class="health-pill healthy">healthy</span>`;
-        } else if (health === 'unhealthy') {
-            healthPill = `<span class="health-pill unhealthy">unhealthy</span>`;
+        let flagHtml = '';
+        if (health === 'unhealthy') {
+            flagHtml = `<span class="container-flag crit">unhealthy</span>`;
         } else if (health === 'starting') {
-            healthPill = `<span class="health-pill starting">starting</span>`;
+            flagHtml = `<span class="container-flag warn">starting</span>`;
+        }
+
+        const imageText = formatImageName(c.image);
+        const metaText = cleanStatus ? `${imageText} · ${cleanStatus}` : imageText;
+
+        const st = c.state === 'running' ? statsById[c.id] : null;
+        let rightHtml = '';
+        if (c.state === 'running') {
+            if (st) {
+                rightHtml = `
+                    <div class="container-right mono tabular">
+                        <span class="container-mem">${escapeHtml(formatBytes(st.mem_usage))}</span>
+                        <span class="container-cpu">${st.cpu_percent.toFixed(1)}%</span>
+                    </div>
+                `;
+            }
+        } else {
+            rightHtml = `
+                <div class="container-right">
+                    <span class="container-state-text${c.state === 'dead' ? ' c-crit' : ''}">${escapeHtml(c.state)}</span>
+                </div>
+            `;
         }
 
         return `
-            <article class="container-card" data-id="${escapeHtml(c.id)}">
+            <div class="group-row container-row" data-id="${escapeHtml(c.id)}" role="button" tabindex="0">
                 <div class="container-left">
-                    <span class="state-dot ${dotClass}"></span>
+                    <span class="status-dot ${dotClass}"></span>
                     <div class="container-info">
-                        <div class="container-name">${escapeHtml(c.name)}</div>
-                        <div class="container-image" title="${escapeHtml(c.image)}">${escapeHtml(formatImageName(c.image))}</div>
-                        <div class="container-status">${escapeHtml(cleanStatus)}</div>
-                        ${statsHtml}
+                        <div class="container-name-line">
+                            <span class="container-name">${escapeHtml(c.name)}</span>
+                            ${flagHtml}
+                        </div>
+                        <div class="container-meta" title="${escapeHtml(c.image)}">${escapeHtml(metaText)}</div>
                     </div>
                 </div>
-                <div class="container-badges">
-                    <span class="state-pill ${stateClass}">${escapeHtml(c.state)}</span>
-                    ${healthPill}
-                </div>
-            </article>
+                ${rightHtml}
+            </div>
         `;
     }
 
@@ -123,7 +141,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
 
         const hasComposeGroups = filtered.some((c) => Boolean(c.compose_project));
         if (!hasComposeGroups) {
-            listEl.innerHTML = filtered.map(renderCard).join('');
+            listEl.innerHTML = `<div class="group-section">${filtered.map(renderRow).join('')}</div>`;
             return;
         }
 
@@ -138,12 +156,12 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         for (const [project, items] of groups.entries()) {
             sections.push(`
                 <div class="compose-group">
-                    <div class="compose-group-head">
-                        <span class="compose-group-name">${escapeHtml(project)}</span>
-                        <span class="compose-group-count mono">${items.length}</span>
+                    <div class="section-label compose-group-head">
+                        <span>${escapeHtml(project)}</span>
+                        <span class="mono tabular">${items.length}</span>
                     </div>
-                    <div class="stack-list">
-                        ${items.map(renderCard).join('')}
+                    <div class="group-section">
+                        ${items.map(renderRow).join('')}
                     </div>
                 </div>
             `);
@@ -152,9 +170,9 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
     }
 
     listEl.addEventListener('click', (e) => {
-        const card = e.target.closest('.container-card');
-        if (!card) return;
-        const c = containers.find((item) => item.id === card.dataset.id);
+        const row = e.target.closest('.container-row');
+        if (!row) return;
+        const c = containers.find((item) => item.id === row.dataset.id);
         if (c) openContainerSheet(c);
     });
 
