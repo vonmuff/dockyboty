@@ -10,6 +10,8 @@ export class LiveChart {
         autoScale = false,
         windowSize = 48,
         tickDurationMs = 1950,
+        thresholds = null,
+        peakFormatter = null,
         onScrub = null,
         haptic = null,
     } = {}) {
@@ -21,6 +23,8 @@ export class LiveChart {
         this.autoScale = autoScale;
         this.windowSize = windowSize;
         this.tickDurationMs = tickDurationMs;
+        this.thresholds = thresholds;
+        this.peakFormatter = peakFormatter;
         this.onScrub = onScrub;
         this.haptic = haptic;
 
@@ -216,9 +220,20 @@ export class LiveChart {
         const baseY = height - padBottom;
         const plotH = baseY - padTop;
 
-        const primaryColor = this.resolveColor(this.colorVar, '#74d4a7');
+        let activeColorVar = this.colorVar;
+        if (this.thresholds && this.seriesA.length > 0) {
+            const latest = Number(this.seriesA[this.seriesA.length - 1]) || 0;
+            if (this.thresholds.crit && latest >= this.thresholds.crit) {
+                activeColorVar = '--danger';
+            } else if (this.thresholds.warn && latest >= this.thresholds.warn) {
+                activeColorVar = '--warning';
+            }
+        }
+
+        const primaryColor = this.resolveColor(activeColorVar, '#74d4a7');
         const secondaryColor = this.secondaryColorVar ? this.resolveColor(this.secondaryColorVar, '#b4befe') : null;
         const cardBg = this.resolveColor('--bg-card', '#18181f');
+        const mutedColor = this.resolveColor('--text-secondary', '#9ca3af');
 
         const count = this.windowSize + 1;
         const winA = this.padWindow(this.seriesA, count);
@@ -244,6 +259,24 @@ export class LiveChart {
             this.drawAngularSeries(ctx, winB, secondaryColor, stepX, offsetX, baseY, plotH, maxY, 0.16);
         }
         this.drawAngularSeries(ctx, winA, primaryColor, stepX, offsetX, baseY, plotH, maxY, 0.22);
+
+        // Subtle peak scale label for auto-scaled charts (e.g. Network)
+        if (this.peakFormatter && this.autoScale) {
+            let peak = 0;
+            for (const v of winA) if (v > peak) peak = v;
+            if (winB) {
+                for (const v of winB) if (v > peak) peak = v;
+            }
+            if (peak > 0) {
+                ctx.save();
+                ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
+                ctx.fillStyle = this.withAlpha(mutedColor, 0.65);
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'top';
+                ctx.fillText(this.peakFormatter(peak), width - 2, 2);
+                ctx.restore();
+            }
+        }
 
         // Interactive scrub crosshair & point markers
         if (this.scrubWinIdx !== null && this.scrubWinIdx >= 0 && this.scrubWinIdx < count) {

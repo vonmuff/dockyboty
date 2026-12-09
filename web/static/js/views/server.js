@@ -215,6 +215,7 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
         colorVar: '--accent',
         maxVal: 100,
         windowSize: 48,
+        thresholds: { warn: 75, crit: 90 },
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
@@ -225,6 +226,7 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
         colorVar: '--blue',
         maxVal: 100,
         windowSize: 48,
+        thresholds: { warn: 75, crit: 90 },
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
@@ -236,12 +238,20 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
         secondaryColorVar: '--purple',
         autoScale: true,
         windowSize: 48,
+        peakFormatter: (v) => `peak ${formatRate(v)}`,
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
             setScrubPill(els.scrubNet, snap ? `${formatTime(snap.ts)} · ↓${formatRate(snap.net_rx_bytes_sec)} ↑${formatRate(snap.net_tx_bytes_sec)}` : '');
         },
     });
+
+    function applyLevelColor(el, pct, defaultClass) {
+        el.classList.remove(defaultClass, 'c-warn', 'c-crit');
+        if (pct >= 90) el.classList.add('c-crit');
+        else if (pct >= 75) el.classList.add('c-warn');
+        else el.classList.add(defaultClass);
+    }
 
     function renderSnapshot(snap) {
         if (!snap) return;
@@ -250,10 +260,12 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
         els.load.textContent = `load ${snap.load1.toFixed(2)}`;
 
         els.cpu.textContent = `${snap.cpu_percent.toFixed(1)}%`;
+        applyLevelColor(els.cpu, snap.cpu_percent, 'c-accent');
         els.loadRow.textContent = `${snap.load1.toFixed(2)} · ${snap.load5.toFixed(2)} · ${snap.load15.toFixed(2)}`;
         els.cores.textContent = `${snap.cpu_cores} vCPU`;
 
         els.ramUsed.textContent = `${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)`;
+        applyLevelColor(els.ramUsed, snap.mem_percent, 'c-blue');
         els.ramAvail.textContent = `${formatBytes(snap.mem_available)} / ${formatBytes(snap.mem_total)}`;
         els.swap.textContent = snap.swap_total > 0
             ? `${formatBytes(snap.swap_used)} / ${formatBytes(snap.swap_total)}`

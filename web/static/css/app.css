@@ -482,6 +482,8 @@ html.theme-transitioning *::after {
 .c-blue { color: var(--blue); }
 .c-purple { color: var(--purple); }
 .c-pink { color: var(--pink); }
+.c-warn { color: var(--warning); }
+.c-crit { color: var(--danger); }
 .c-muted { color: var(--text-secondary); }
 
 /* Containers */
