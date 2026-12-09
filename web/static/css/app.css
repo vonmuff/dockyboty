@@ -146,6 +146,15 @@ html.theme-transitioning *::after {
     background: var(--surface-chip-hover);
 }
 
+@keyframes refresh-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.icon-btn.spinning svg {
+    animation: refresh-spin 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .theme-btn {
     position: relative;
     overflow: hidden;
@@ -257,6 +266,37 @@ html.theme-transitioning *::after {
 .viewport.swipe-out {
     will-change: transform, opacity;
     transition: transform 0.16s cubic-bezier(0.32, 0, 0.67, 1), opacity 0.15s ease !important;
+}
+
+/* Subtle sheen flash across the viewport on manual refresh */
+@keyframes viewport-sheen {
+    0% {
+        transform: translateX(-120%) skewX(-16deg);
+        opacity: 0;
+    }
+    25% {
+        opacity: 1;
+    }
+    100% {
+        transform: translateX(140%) skewX(-16deg);
+        opacity: 0;
+    }
+}
+
+.viewport.refresh-flash::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 40;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--accent) 11%, transparent) 45%,
+        color-mix(in srgb, var(--text-primary) 9%, transparent) 55%,
+        transparent 100%
+    );
+    animation: viewport-sheen 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Cards & Grids */
@@ -945,6 +985,37 @@ html.theme-transitioning *::after {
     padding: 36px 20px;
     color: var(--text-secondary);
     font-size: 13.5px;
+}
+
+.calm-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 26px 20px;
+    gap: 8px;
+}
+
+.calm-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+}
+
+.calm-title {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.calm-sub {
+    font-size: 12.5px;
+    color: var(--text-secondary);
 }
 
 /* Shimmer Skeleton Placeholders */

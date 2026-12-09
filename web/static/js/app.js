@@ -170,14 +170,33 @@ themeBtn.addEventListener('click', () => {
     requestAnimationFrame(() => serverView.redraw());
 });
 
+const viewportEl = document.getElementById('viewport');
+const refreshBtn = document.getElementById('refresh-btn');
+let flashTimer = null;
+
+function triggerRefreshFeedback() {
+    refreshBtn.classList.remove('spinning');
+    viewportEl.classList.remove('refresh-flash');
+    void refreshBtn.offsetWidth;
+    refreshBtn.classList.add('spinning');
+    viewportEl.classList.add('refresh-flash');
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+        refreshBtn.classList.remove('spinning');
+        viewportEl.classList.remove('refresh-flash');
+        flashTimer = null;
+    }, 520);
+}
+
 function refreshActiveTab() {
+    triggerRefreshFeedback();
     if (activeIndex === 0) return serverView.refresh();
     if (activeIndex === 1) return containersView.refresh();
     if (activeIndex === 2) return logsView.refresh();
     if (activeIndex === 3) return alertsView.refresh();
 }
 
-document.getElementById('refresh-btn').addEventListener('click', () => {
+refreshBtn.addEventListener('click', () => {
     haptic('light');
     refreshActiveTab();
     toast('Обновлено');

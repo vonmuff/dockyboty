@@ -69,7 +69,18 @@ export function createAlertsView(container, { onCountChange }) {
             onCountChange?.(alerts.length);
 
             if (alerts.length === 0) {
-                listEl.innerHTML = `<div class="empty-state">Всё спокойно — активных алертов нет</div>`;
+                listEl.innerHTML = `
+                    <div class="card calm-card">
+                        <div class="calm-icon">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                <polyline points="9 12 11 14 15 10"/>
+                            </svg>
+                        </div>
+                        <div class="calm-title">Всё спокойно</div>
+                        <div class="calm-sub">Активных алертов нет — мониторинг работает</div>
+                    </div>
+                `;
                 return;
             }
 
