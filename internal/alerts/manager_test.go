@@ -106,3 +106,42 @@ func TestManager_SSLChecks(t *testing.T) {
 		t.Fatalf("expected 1 expiring ssl alert, got %+v", m.List())
 	}
 }
+
+func TestManager_HysteresisAndRecovery(t *testing.T) {
+	notifier := &fakeNotifier{}
+	currentTime := time.Unix(1700000000, 0)
+
+	m := NewManager(90, 85, 15*time.Minute, nil, 14, nil, nil, notifier, nil)
+	m.now = func() time.Time { return currentTime }
+	ctx := context.Background()
+
+	// Spike RAM >= 90 -> fires alert
+	m.EvaluateSnapshot(ctx, metrics.Snapshot{MemTotal: 100, MemPercent: 92})
+	if len(m.List()) != 1 || m.List()[0].Severity != SeverityCritical {
+		t.Fatalf("expected critical RAM alert, got %+v", m.List())
+	}
+
+	// Drops slightly to 86% (still inside hysteresis band 82..90) -> NO recovery yet
+	m.EvaluateSnapshot(ctx, metrics.Snapshot{MemTotal: 100, MemPercent: 86})
+	if len(m.List()) != 1 {
+		t.Fatalf("expected no recovery inside hysteresis band, got %d alerts", len(m.List()))
+	}
+
+	// Drops to 81% (<= 90 - 8) -> fires recovery alert with ✅
+	m.EvaluateSnapshot(ctx, metrics.Snapshot{MemTotal: 100, MemPercent: 81})
+	if len(m.List()) != 2 || m.List()[0].Severity != SeverityRecovery {
+		t.Fatalf("expected recovery alert, got %+v", m.List())
+	}
+
+	// Staying low -> does NOT repeat recovery
+	m.EvaluateSnapshot(ctx, metrics.Snapshot{MemTotal: 100, MemPercent: 70})
+	if len(m.List()) != 2 {
+		t.Fatalf("expected no duplicate recovery, got %d alerts", len(m.List()))
+	}
+
+	// New spike right after full recovery -> fires immediately (cooldown cleared on recovery)
+	m.EvaluateSnapshot(ctx, metrics.Snapshot{MemTotal: 100, MemPercent: 93})
+	if len(m.List()) != 3 || m.List()[0].Severity != SeverityCritical {
+		t.Fatalf("expected immediate alert after recovery, got %+v", m.List())
+	}
+}

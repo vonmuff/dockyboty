@@ -15,8 +15,11 @@ import (
 
 const (
 	SeverityInfo     = "info"
+	SeverityRecovery = "recovery"
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
+
+	hysteresisMargin = 8.0
 )
 
 // Alert represents a triggered operational event kept in memory and sent to Telegram.
@@ -69,6 +72,7 @@ type Manager struct {
 	mu       sync.RWMutex
 	history  []Alert
 	lastSent map[string]time.Time
+	active   map[string]bool
 	sslState []SSLStatus
 }
 
@@ -107,6 +111,7 @@ func NewManager(
 		sslCheck: CheckSSLDomain,
 		history:  make([]Alert, 0, 32),
 		lastSent: make(map[string]time.Time),
+		active:   make(map[string]bool),
 		sslState: make([]SSLStatus, 0, len(sslDomains)),
 	}
 }
@@ -169,26 +174,81 @@ func (m *Manager) Rules() RulesConfig {
 	return m.rules
 }
 
-// EvaluateSnapshot checks a host metrics snapshot against RAM and Disk thresholds.
+// EvaluateSnapshot checks a host metrics snapshot against RAM and Disk thresholds
+// with hysteresis and recovery notifications.
 func (m *Manager) EvaluateSnapshot(ctx context.Context, snap metrics.Snapshot) {
-	if snap.MemTotal > 0 && snap.MemPercent >= m.rules.RAMThreshold {
-		m.Trigger(ctx, Alert{
-			Key:      "system:ram",
-			Source:   "system",
-			Severity: SeverityCritical,
-			Title:    "Высокое потребление RAM",
-			Message:  fmt.Sprintf("Использовано %.1f%% памяти (порог %.0f%%)", snap.MemPercent, m.rules.RAMThreshold),
-		})
+	if snap.MemTotal > 0 {
+		m.evaluateThreshold(
+			ctx,
+			"system:ram",
+			snap.MemPercent,
+			m.rules.RAMThreshold,
+			Alert{
+				Key:      "system:ram",
+				Source:   "system",
+				Severity: SeverityCritical,
+				Title:    "Высокое потребление RAM",
+				Message:  fmt.Sprintf("Использовано %.1f%% памяти (порог %.0f%%)", snap.MemPercent, m.rules.RAMThreshold),
+			},
+			Alert{
+				Key:      "system:ram:recovered",
+				Source:   "system",
+				Severity: SeverityRecovery,
+				Title:    "RAM вернулась в норму",
+				Message:  fmt.Sprintf("Использование памяти снизилось до %.1f%% (порог %.0f%%)", snap.MemPercent, m.rules.RAMThreshold),
+			},
+		)
 	}
 
-	if snap.DiskTotal > 0 && snap.DiskPercent >= m.rules.DiskThreshold {
-		m.Trigger(ctx, Alert{
-			Key:      "system:disk",
-			Source:   "system",
-			Severity: SeverityWarning,
-			Title:    "Заканчивается место на диске",
-			Message:  fmt.Sprintf("Занято %.1f%% диска (порог %.0f%%)", snap.DiskPercent, m.rules.DiskThreshold),
-		})
+	if snap.DiskTotal > 0 {
+		m.evaluateThreshold(
+			ctx,
+			"system:disk",
+			snap.DiskPercent,
+			m.rules.DiskThreshold,
+			Alert{
+				Key:      "system:disk",
+				Source:   "system",
+				Severity: SeverityWarning,
+				Title:    "Заканчивается место на диске",
+				Message:  fmt.Sprintf("Занято %.1f%% диска (порог %.0f%%)", snap.DiskPercent, m.rules.DiskThreshold),
+			},
+			Alert{
+				Key:      "system:disk:recovered",
+				Source:   "system",
+				Severity: SeverityRecovery,
+				Title:    "Место на диске в норме",
+				Message:  fmt.Sprintf("Занято %.1f%% диска (порог %.0f%%)", snap.DiskPercent, m.rules.DiskThreshold),
+			},
+		)
+	}
+}
+
+func (m *Manager) evaluateThreshold(ctx context.Context, key string, value, threshold float64, firingAlert, recoveryAlert Alert) {
+	if value >= threshold {
+		m.mu.Lock()
+		m.active[key] = true
+		m.mu.Unlock()
+		m.Trigger(ctx, firingAlert)
+		return
+	}
+
+	recoverAt := threshold - hysteresisMargin
+	if recoverAt < 0 {
+		recoverAt = 0
+	}
+	if value <= recoverAt {
+		m.mu.Lock()
+		wasActive := m.active[key]
+		if wasActive {
+			m.active[key] = false
+			delete(m.lastSent, key)
+		}
+		m.mu.Unlock()
+
+		if wasActive {
+			m.recordAndNotify(ctx, recoveryAlert)
+		}
 	}
 }
 
@@ -238,11 +298,19 @@ func (m *Manager) Trigger(ctx context.Context, a Alert) bool {
 		return false
 	}
 	m.lastSent[a.Key] = now
+	m.mu.Unlock()
 
+	m.recordAndNotify(ctx, a)
+	return true
+}
+
+func (m *Manager) recordAndNotify(ctx context.Context, a Alert) {
+	now := m.now()
 	id := m.seq.Add(1)
 	a.ID = fmt.Sprintf("%d-%d", now.Unix(), id)
 	a.Timestamp = now.UnixMilli()
 
+	m.mu.Lock()
 	m.history = append(m.history, a)
 	if len(m.history) > m.maxItems {
 		m.history = m.history[len(m.history)-m.maxItems:]
@@ -251,9 +319,12 @@ func (m *Manager) Trigger(ctx context.Context, a Alert) bool {
 
 	if m.notifier != nil {
 		icon := "⚠️"
-		if a.Severity == SeverityCritical {
+		switch a.Severity {
+		case SeverityCritical:
 			icon = "🚨"
-		} else if a.Severity == SeverityInfo {
+		case SeverityRecovery:
+			icon = "✅"
+		case SeverityInfo:
 			icon = "ℹ️"
 		}
 		text := fmt.Sprintf("%s <b>%s</b>\n%s", icon, html.EscapeString(a.Title), html.EscapeString(a.Message))
@@ -261,8 +332,6 @@ func (m *Manager) Trigger(ctx context.Context, a Alert) bool {
 			m.logger.Warn("failed to send telegram alert", "key", a.Key, "err", err)
 		}
 	}
-
-	return true
 }
 
 func (m *Manager) watchMetrics(ctx context.Context) {

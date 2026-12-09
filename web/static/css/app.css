@@ -685,6 +685,7 @@ html.theme-transitioning *::after {
 }
 
 .alert-card.critical { border-left-color: var(--danger); }
+.alert-card.recovery { border-left-color: var(--accent); }
 .alert-card.info { border-left-color: var(--blue); }
 
 .alert-head {
