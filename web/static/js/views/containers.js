@@ -1,12 +1,32 @@
 import { apiGet, apiPost } from '../api.js';
 import { escapeHtml, formatBytes } from '../format.js';
 
+function formatImageName(image) {
+    if (!image) return '—';
+    if (image.startsWith('sha256:') && image.length > 19) {
+        return `${image.slice(0, 19)}…`;
+    }
+    return image;
+}
+
+function parseHealthFromStatus(status) {
+    if (!status) return { text: '', health: '' };
+    const match = status.match(/\s*\((healthy|unhealthy|health:\s*starting)\)\s*$/i);
+    if (!match) return { text: status, health: '' };
+    const raw = match[1].toLowerCase();
+    const health = raw.includes('starting') ? 'starting' : raw;
+    return {
+        text: status.slice(0, match.index).trim(),
+        health,
+    };
+}
+
 export function createContainersView(container, { sheet, haptic, toast, onOpenLogs, onListUpdated }) {
     container.innerHTML = `
         <div class="filter-row" id="cnt-filters">
-            <button class="chip-btn active" data-filter="all" type="button">Все</button>
-            <button class="chip-btn" data-filter="running" type="button">Running</button>
-            <button class="chip-btn" data-filter="stopped" type="button">Stopped</button>
+            <button class="chip-btn active" data-filter="all" type="button">Все <span class="mono" id="cnt-all">0</span></button>
+            <button class="chip-btn" data-filter="running" type="button">Running <span class="mono" id="cnt-run">0</span></button>
+            <button class="chip-btn" data-filter="stopped" type="button">Stopped <span class="mono" id="cnt-stop">0</span></button>
         </div>
         <div class="stack-list" id="cnt-list">
             ${Array.from({ length: 3 }, () => `
@@ -25,6 +45,9 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
     `;
 
     const filtersEl = container.querySelector('#cnt-filters');
+    const countAllEl = container.querySelector('#cnt-all');
+    const countRunEl = container.querySelector('#cnt-run');
+    const countStopEl = container.querySelector('#cnt-stop');
     const listEl = container.querySelector('#cnt-list');
 
     let containers = [];
@@ -40,7 +63,53 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         render();
     });
 
+    function renderCard(c) {
+        const stateClass = c.state === 'running' ? 'running' : (c.state === 'dead' ? 'crit' : '');
+        const dotClass = c.state === 'running' ? 'running' : (c.state === 'restarting' || c.state === 'paused' ? 'restarting' : (c.state === 'dead' ? 'dead' : ''));
+        const { text: cleanStatus, health } = parseHealthFromStatus(c.status);
+        const st = c.state === 'running' ? statsById[c.id] : null;
+        const statsHtml = st
+            ? `<div class="container-stats">
+                   <span class="c-blue">${escapeHtml(formatBytes(st.mem_usage))}</span>
+                   <span class="c-muted">·</span>
+                   <span class="c-accent">${st.cpu_percent.toFixed(1)}% CPU</span>
+               </div>`
+            : '';
+
+        let healthPill = '';
+        if (health === 'healthy') {
+            healthPill = `<span class="health-pill healthy">healthy</span>`;
+        } else if (health === 'unhealthy') {
+            healthPill = `<span class="health-pill unhealthy">unhealthy</span>`;
+        } else if (health === 'starting') {
+            healthPill = `<span class="health-pill starting">starting</span>`;
+        }
+
+        return `
+            <article class="container-card" data-id="${escapeHtml(c.id)}">
+                <div class="container-left">
+                    <span class="state-dot ${dotClass}"></span>
+                    <div class="container-info">
+                        <div class="container-name">${escapeHtml(c.name)}</div>
+                        <div class="container-image" title="${escapeHtml(c.image)}">${escapeHtml(formatImageName(c.image))}</div>
+                        <div class="container-status">${escapeHtml(cleanStatus)}</div>
+                        ${statsHtml}
+                    </div>
+                </div>
+                <div class="container-badges">
+                    <span class="state-pill ${stateClass}">${escapeHtml(c.state)}</span>
+                    ${healthPill}
+                </div>
+            </article>
+        `;
+    }
+
     function render() {
+        const runningCount = containers.filter((c) => c.state === 'running').length;
+        countAllEl.textContent = String(containers.length);
+        countRunEl.textContent = String(runningCount);
+        countStopEl.textContent = String(containers.length - runningCount);
+
         const filtered = containers.filter((c) => {
             if (filter === 'running') return c.state === 'running';
             if (filter === 'stopped') return c.state !== 'running';
@@ -52,32 +121,34 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
             return;
         }
 
-        listEl.innerHTML = filtered.map((c) => {
-            const stateClass = c.state === 'running' ? 'running' : (c.state === 'dead' ? 'crit' : '');
-            const dotClass = c.state === 'running' ? 'running' : (c.state === 'restarting' || c.state === 'paused' ? 'restarting' : (c.state === 'dead' ? 'dead' : ''));
-            const st = c.state === 'running' ? statsById[c.id] : null;
-            const statsHtml = st
-                ? `<div class="container-stats">
-                       <span class="c-blue">${escapeHtml(formatBytes(st.mem_usage))}</span>
-                       <span class="c-muted">·</span>
-                       <span class="c-accent">${st.cpu_percent.toFixed(1)}% CPU</span>
-                   </div>`
-                : '';
-            return `
-                <article class="container-card" data-id="${escapeHtml(c.id)}">
-                    <div class="container-left">
-                        <span class="state-dot ${dotClass}"></span>
-                        <div class="container-info">
-                            <div class="container-name">${escapeHtml(c.name)}</div>
-                            <div class="container-image">${escapeHtml(c.image)}</div>
-                            <div class="container-status">${escapeHtml(c.status)}</div>
-                            ${statsHtml}
-                        </div>
+        const hasComposeGroups = filtered.some((c) => Boolean(c.compose_project));
+        if (!hasComposeGroups) {
+            listEl.innerHTML = filtered.map(renderCard).join('');
+            return;
+        }
+
+        const groups = new Map();
+        for (const c of filtered) {
+            const key = c.compose_project || 'Прочие';
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(c);
+        }
+
+        const sections = [];
+        for (const [project, items] of groups.entries()) {
+            sections.push(`
+                <div class="compose-group">
+                    <div class="compose-group-head">
+                        <span class="compose-group-name">${escapeHtml(project)}</span>
+                        <span class="compose-group-count mono">${items.length}</span>
                     </div>
-                    <span class="state-pill ${stateClass}">${escapeHtml(c.state)}</span>
-                </article>
-            `;
-        }).join('');
+                    <div class="stack-list">
+                        ${items.map(renderCard).join('')}
+                    </div>
+                </div>
+            `);
+        }
+        listEl.innerHTML = sections.join('');
     }
 
     listEl.addEventListener('click', (e) => {
@@ -114,7 +185,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
             html: `
                 <div class="detail-list">
                     <div class="detail-row"><span class="detail-key">ID</span><span class="detail-val">${escapeHtml(detail.short_id)}</span></div>
-                    <div class="detail-row"><span class="detail-key">Образ</span><span class="detail-val">${escapeHtml(detail.image)}</span></div>
+                    <div class="detail-row"><span class="detail-key">Образ</span><span class="detail-val">${escapeHtml(formatImageName(detail.image))}</span></div>
                     <div class="detail-row"><span class="detail-key">Статус</span><span class="detail-val">${escapeHtml(detail.status || detail.state)}</span></div>
                     ${liveStatsRows}
                     <div class="detail-row"><span class="detail-key">Health</span><span class="detail-val">${escapeHtml(detail.health || '—')}</span></div>
