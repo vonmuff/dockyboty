@@ -101,7 +101,7 @@ func NewCollector(hostProc, hostRoot string, interval time.Duration, historyCap 
 		historyCap = 180
 	}
 
-	hostname, _ := os.Hostname()
+	hostname := readHostname(hostRoot)
 	return &Collector{
 		hostProc:    hostProc,
 		hostRoot:    hostRoot,
@@ -464,6 +464,18 @@ func (c *Collector) readNetDev() (uint64, uint64, error) {
 		}
 	}
 	return rxTotal, txTotal, scanner.Err()
+}
+
+func readHostname(hostRoot string) string {
+	if hostRoot != "" {
+		if raw, err := os.ReadFile(filepath.Join(hostRoot, "etc", "hostname")); err == nil {
+			if name := strings.TrimSpace(string(raw)); name != "" {
+				return name
+			}
+		}
+	}
+	hostname, _ := os.Hostname()
+	return hostname
 }
 
 func clampPercent(v float64) float64 {

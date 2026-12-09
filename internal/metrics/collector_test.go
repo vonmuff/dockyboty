@@ -29,9 +29,15 @@ func TestCollector_ReadsProcAndCalculatesDeltas(t *testing.T) {
 		"    lo: 999999 10 0 0 0 0 0 0 999999 10 0 0 0 0 0 0\n"+
 		"  eth0: 1000 10 0 0 0 0 0 0 2000 10 0 0 0 0 0 0\n")
 
-	c := NewCollector(procDir, t.TempDir(), time.Second, 3)
+	rootDir := t.TempDir()
+	writeFixture(t, filepath.Join(rootDir, "etc", "hostname"), "spotyboty-vm\n")
+
+	c := NewCollector(procDir, rootDir, time.Second, 3)
 
 	s1 := c.CollectOnce()
+	if s1.Hostname != "spotyboty-vm" {
+		t.Fatalf("expected hostname spotyboty-vm from hostRoot, got %q", s1.Hostname)
+	}
 	if s1.CPUCores != 2 {
 		t.Fatalf("expected 2 cores, got %d", s1.CPUCores)
 	}
