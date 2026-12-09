@@ -59,7 +59,8 @@ func (s *Server) handleWSMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 
-	ctx := conn.CloseRead(r.Context())
+	ctx, cancel := s.startWSKeepalive(conn.CloseRead(r.Context()), conn)
+	defer cancel()
 
 	ch, unsub := s.metrics.Subscribe()
 	defer unsub()
@@ -99,6 +100,37 @@ func (s *Server) handleWSMetrics(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func (s *Server) startWSKeepalive(parent context.Context, conn *websocket.Conn) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	interval := s.wsPingInterval
+	timeout := s.wsPingTimeout
+	if interval <= 0 || timeout <= 0 {
+		return ctx, cancel
+	}
+
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pingCtx, pingCancel := context.WithTimeout(ctx, timeout)
+				err := conn.Ping(pingCtx)
+				pingCancel()
+				if err != nil {
+					s.logger.Debug("ws keepalive ping failed, closing connection", "err", err)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	return ctx, cancel
 }
 
 func writeWSJSON(parent context.Context, conn *websocket.Conn, v any) error {

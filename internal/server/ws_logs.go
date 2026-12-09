@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 
@@ -44,7 +43,7 @@ func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 
-	ctx, cancel := context.WithCancel(conn.CloseRead(r.Context()))
+	ctx, cancel := s.startWSKeepalive(conn.CloseRead(r.Context()), conn)
 	defer cancel()
 
 	linesCh, errCh := s.docker.StreamLogs(ctx, id, tail, follow)

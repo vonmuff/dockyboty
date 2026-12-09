@@ -19,14 +19,16 @@ import (
 
 // Server serves the Mini App static files, REST API, and WebSocket streams.
 type Server struct {
-	httpServer *http.Server
-	logger     *slog.Logger
-	verifier   *auth.Verifier
-	metrics    metrics.Provider
-	docker     docker.Client
-	alerts     alerts.Provider
-	staticFS   fs.FS
-	etag       string
+	httpServer     *http.Server
+	logger         *slog.Logger
+	verifier       *auth.Verifier
+	metrics        metrics.Provider
+	docker         docker.Client
+	alerts         alerts.Provider
+	staticFS       fs.FS
+	etag           string
+	wsPingInterval time.Duration
+	wsPingTimeout  time.Duration
 }
 
 // New constructs the HTTP server with explicit dependencies.
@@ -44,13 +46,15 @@ func New(
 	}
 
 	s := &Server{
-		logger:   logger,
-		verifier: verifier,
-		metrics:  metricsProvider,
-		docker:   dockerClient,
-		alerts:   alertsProvider,
-		staticFS: staticFS,
-		etag:     computeStaticETag(staticFS),
+		logger:         logger,
+		verifier:       verifier,
+		metrics:        metricsProvider,
+		docker:         dockerClient,
+		alerts:         alertsProvider,
+		staticFS:       staticFS,
+		etag:           computeStaticETag(staticFS),
+		wsPingInterval: 25 * time.Second,
+		wsPingTimeout:  10 * time.Second,
 	}
 
 	mux := http.NewServeMux()

@@ -73,3 +73,45 @@ func TestServer_MetricsRESTAndWebSocket(t *testing.T) {
 		t.Fatalf("unexpected tick message: %+v", tickMsg)
 	}
 }
+
+func TestServer_WSKeepalivePingSucceeds(t *testing.T) {
+	collector := metrics.NewCollector("/proc", "/", time.Second, 8)
+	collector.CollectOnce()
+
+	verifier := auth.NewVerifier("", 1, time.Hour, true)
+	srv := New(":0", verifier, collector, nil, nil, nil, nil)
+	srv.wsPingInterval = 40 * time.Millisecond
+	srv.wsPingTimeout = 500 * time.Millisecond
+
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws/metrics"
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatalf("ws dial: %v", err)
+	}
+	defer conn.CloseNow()
+
+	var initMsg metricsInitPayload
+	if err := wsjson.Read(ctx, conn, &initMsg); err != nil {
+		t.Fatalf("ws read init: %v", err)
+	}
+
+	// Wait across multiple ping cycles while client reads; connection must stay healthy.
+	go func() {
+		time.Sleep(110 * time.Millisecond)
+		collector.CollectOnce()
+	}()
+
+	var tickMsg metricsTickPayload
+	if err := wsjson.Read(ctx, conn, &tickMsg); err != nil {
+		t.Fatalf("ws read tick after keepalive pings: %v", err)
+	}
+	if tickMsg.Type != "tick" {
+		t.Fatalf("expected tick after keepalive, got %+v", tickMsg)
+	}
+}
