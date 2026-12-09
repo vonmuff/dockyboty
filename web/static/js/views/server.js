@@ -147,12 +147,14 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
 
         <article class="card metric-card">
             <div class="metric-head">
-                <span class="metric-head-icon c-accent">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
-                    </svg>
-                </span>
-                <span class="metric-head-title">Disk /</span>
+                <div class="metric-head-left">
+                    <span class="metric-head-icon c-accent">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+                        </svg>
+                    </span>
+                    <span class="metric-head-title">Disk /</span>
+                </div>
             </div>
             <div class="progress-track" style="margin-bottom:12px;height:6px">
                 <div class="progress-fill" id="bar-disk" style="width:0%"></div>
