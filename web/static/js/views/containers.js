@@ -17,6 +17,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
     const listEl = container.querySelector('#cnt-list');
 
     let containers = [];
+    let statsById = {};
     let filter = 'all';
 
     filtersEl.addEventListener('click', (e) => {
@@ -43,6 +44,14 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         listEl.innerHTML = filtered.map((c) => {
             const stateClass = c.state === 'running' ? 'running' : (c.state === 'dead' ? 'crit' : '');
             const dotClass = c.state === 'running' ? 'running' : (c.state === 'restarting' || c.state === 'paused' ? 'restarting' : (c.state === 'dead' ? 'dead' : ''));
+            const st = c.state === 'running' ? statsById[c.id] : null;
+            const statsHtml = st
+                ? `<div class="container-stats">
+                       <span class="c-blue">${escapeHtml(formatBytes(st.mem_usage))}</span>
+                       <span class="c-muted">·</span>
+                       <span class="c-accent">${st.cpu_percent.toFixed(1)}% CPU</span>
+                   </div>`
+                : '';
             return `
                 <article class="container-card" data-id="${escapeHtml(c.id)}">
                     <div class="container-left">
@@ -51,6 +60,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
                             <div class="container-name">${escapeHtml(c.name)}</div>
                             <div class="container-image">${escapeHtml(c.image)}</div>
                             <div class="container-status">${escapeHtml(c.status)}</div>
+                            ${statsHtml}
                         </div>
                     </div>
                     <span class="state-pill ${stateClass}">${escapeHtml(c.state)}</span>
@@ -77,9 +87,14 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         }
 
         const isRunning = detail.state === 'running';
+        const st = isRunning ? statsById[detail.id] : null;
         const ports = (detail.ports && detail.ports.length > 0) ? detail.ports.join(', ') : '—';
         const memLimit = detail.memory_limit > 0 ? formatBytes(detail.memory_limit) : 'без лимита';
         const compose = detail.compose_project ? `${detail.compose_project}/${detail.compose_service || ''}` : '—';
+        const liveStatsRows = st
+            ? `<div class="detail-row"><span class="detail-key">CPU</span><span class="detail-val c-accent">${st.cpu_percent.toFixed(1)}%</span></div>
+               <div class="detail-row"><span class="detail-key">RAM</span><span class="detail-val c-blue">${escapeHtml(formatBytes(st.mem_usage))}${st.mem_percent > 0 ? ` (${st.mem_percent.toFixed(1)}%)` : ''}</span></div>`
+            : '';
 
         let stopArmed = false;
 
@@ -90,6 +105,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
                     <div class="detail-row"><span class="detail-key">ID</span><span class="detail-val">${escapeHtml(detail.short_id)}</span></div>
                     <div class="detail-row"><span class="detail-key">Образ</span><span class="detail-val">${escapeHtml(detail.image)}</span></div>
                     <div class="detail-row"><span class="detail-key">Статус</span><span class="detail-val">${escapeHtml(detail.status || detail.state)}</span></div>
+                    ${liveStatsRows}
                     <div class="detail-row"><span class="detail-key">Health</span><span class="detail-val">${escapeHtml(detail.health || '—')}</span></div>
                     <div class="detail-row"><span class="detail-key">Рестарты</span><span class="detail-val">${detail.restart_count ?? 0}${detail.oom_killed ? ' · OOM' : ''}</span></div>
                     <div class="detail-row"><span class="detail-key">Лимит RAM</span><span class="detail-val">${escapeHtml(memLimit)}</span></div>
@@ -144,12 +160,25 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         });
     }
 
+    async function refreshStats() {
+        try {
+            const res = await apiGet('/api/containers/stats');
+            if (res && res.stats) {
+                statsById = res.stats;
+                render();
+            }
+        } catch {
+            // non-fatal: keep list rendered even if stats fail
+        }
+    }
+
     async function refresh() {
         try {
             const res = await apiGet('/api/containers');
             containers = Array.isArray(res.containers) ? res.containers : [];
             render();
             onListUpdated?.(containers);
+            refreshStats();
         } catch (err) {
             listEl.innerHTML = `<div class="empty-state">Docker недоступен: ${escapeHtml(err.message)}</div>`;
         }

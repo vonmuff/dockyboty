@@ -565,6 +565,16 @@ html.theme-transitioning *::after {
     margin-top: 3px;
 }
 
+.container-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 4px;
+}
+
 .state-pill {
     font-family: var(--font-mono);
     font-size: 11px;
