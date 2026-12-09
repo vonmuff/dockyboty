@@ -76,21 +76,14 @@ export class LiveChart {
             this.draw();
         };
 
-        // PC mouse: double-click and hold to scrub (ignores casual hover)
-        let lastMouseDownAt = 0;
+        // PC mouse: press and hold left button to scrub (ignores casual hover)
         let mouseScrubbing = false;
 
         this.canvas.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
-            const now = Date.now();
-            if (now - lastMouseDownAt <= 380) {
-                mouseScrubbing = true;
-                lastMouseDownAt = 0;
-                e.preventDefault();
-                updateFromClientX(e.clientX, false);
-            } else {
-                lastMouseDownAt = now;
-            }
+            mouseScrubbing = true;
+            e.preventDefault();
+            updateFromClientX(e.clientX, false);
         });
 
         window.addEventListener('mousemove', (e) => {
