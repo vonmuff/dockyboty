@@ -81,19 +81,33 @@ window.addEventListener('scroll', () => {
     headerEl.classList.toggle('scrolled', window.scrollY > 4);
 }, { passive: true });
 
-// Connection indicator
+// Connection & host status in compact top bar
 const connDot = document.getElementById('conn-dot');
-const connBadge = document.getElementById('conn-badge');
+const headerHost = document.getElementById('header-host');
+const headerSep = document.getElementById('header-sep');
+const headerUptime = document.getElementById('header-uptime');
+let hasHostInfo = false;
+
 function setConnectionStatus(status) {
-    connDot.classList.remove('online', 'offline');
+    connDot.classList.remove('online', 'warn', 'offline');
     if (status === 'online') {
         connDot.classList.add('online');
-        connBadge.textContent = 'Live';
     } else if (status === 'offline') {
         connDot.classList.add('offline');
-        connBadge.textContent = 'Reconnect...';
+        if (!hasHostInfo) headerHost.textContent = 'Нет связи…';
     } else {
-        connBadge.textContent = 'Подключение...';
+        connDot.classList.add('warn');
+        if (!hasHostInfo) headerHost.textContent = 'Подключение…';
+    }
+}
+
+function setHostInfo({ hostname, uptime }) {
+    hasHostInfo = true;
+    headerHost.textContent = hostname || 'host';
+    if (uptime) {
+        headerUptime.textContent = uptime;
+        headerSep.hidden = false;
+        headerUptime.hidden = false;
     }
 }
 
@@ -107,7 +121,11 @@ const indicator = document.getElementById('tab-indicator');
 
 let activeIndex = 0;
 
-const serverView = createServerView(viewEls[0], { onConnectionStatus: setConnectionStatus, haptic });
+const serverView = createServerView(viewEls[0], {
+    onConnectionStatus: setConnectionStatus,
+    onHostInfo: setHostInfo,
+    haptic,
+});
 const logsView = createLogsView(viewEls[2], { haptic, toast });
 const containersView = createContainersView(viewEls[1], {
     sheet,

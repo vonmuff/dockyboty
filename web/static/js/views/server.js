@@ -2,16 +2,8 @@ import { createReconnectingWS } from '../api.js';
 import { LiveChart } from '../chart.js';
 import { formatBytes, formatRate, formatTime, formatUptime } from '../format.js';
 
-export function createServerView(container, { onConnectionStatus, haptic }) {
+export function createServerView(container, { onConnectionStatus, onHostInfo, haptic }) {
     container.innerHTML = `
-        <div class="card host-banner">
-            <div>
-                <div class="host-name" id="srv-hostname">—</div>
-                <div class="host-sub" id="srv-uptime">Uptime: —</div>
-            </div>
-            <div class="load-pill" id="srv-load">load —</div>
-        </div>
-
         <article class="card metric-card">
             <div class="metric-head">
                 <div class="metric-head-left">
@@ -173,9 +165,6 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
     `;
 
     const els = {
-        hostname: container.querySelector('#srv-hostname'),
-        uptime: container.querySelector('#srv-uptime'),
-        load: container.querySelector('#srv-load'),
         cpu: container.querySelector('#srv-cpu'),
         loadRow: container.querySelector('#srv-load-row'),
         cores: container.querySelector('#srv-cores'),
@@ -255,9 +244,10 @@ export function createServerView(container, { onConnectionStatus, haptic }) {
 
     function renderSnapshot(snap) {
         if (!snap) return;
-        els.hostname.textContent = snap.hostname || 'host';
-        els.uptime.textContent = `Uptime: ${formatUptime(snap.uptime_sec)}`;
-        els.load.textContent = `load ${snap.load1.toFixed(2)}`;
+        onHostInfo?.({
+            hostname: snap.hostname || 'host',
+            uptime: formatUptime(snap.uptime_sec),
+        });
 
         els.cpu.textContent = `${snap.cpu_percent.toFixed(1)}%`;
         applyLevelColor(els.cpu, snap.cpu_percent, 'c-accent');
