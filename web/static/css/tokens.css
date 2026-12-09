@@ -1,4 +1,5 @@
 :root {
+    color-scheme: dark;
     --font-ui: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -38,6 +39,7 @@
 }
 
 :root[data-theme="light"] {
+    color-scheme: light;
     --bg-main: #f3f4f7;
     --bg-card: #ffffff;
     --bg-terminal: #14161d;
