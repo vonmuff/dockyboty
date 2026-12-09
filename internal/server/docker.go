@@ -1,11 +1,85 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"sync"
+	"time"
 
 	"dockyboty/internal/docker"
 )
+
+type containerStatsCache struct {
+	ttl time.Duration
+
+	mu        sync.Mutex
+	cachedAt  time.Time
+	data      map[string]docker.ContainerStats
+	inFlight  chan struct{}
+	lastError error
+}
+
+func newContainerStatsCache(ttl time.Duration) *containerStatsCache {
+	return &containerStatsCache{ttl: ttl}
+}
+
+func (c *containerStatsCache) invalidate() {
+	c.mu.Lock()
+	c.cachedAt = time.Time{}
+	c.mu.Unlock()
+}
+
+func (c *containerStatsCache) getOrFetch(ctx context.Context, fetch func(context.Context) (map[string]docker.ContainerStats, error)) (map[string]docker.ContainerStats, error) {
+	for {
+		c.mu.Lock()
+		if c.data != nil && time.Since(c.cachedAt) < c.ttl {
+			out := copyStatsMap(c.data)
+			c.mu.Unlock()
+			return out, nil
+		}
+		if c.inFlight != nil {
+			waitCh := c.inFlight
+			c.mu.Unlock()
+			select {
+			case <-waitCh:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+
+		waitCh := make(chan struct{})
+		c.inFlight = waitCh
+		c.mu.Unlock()
+
+		// Use a detached timeout so one canceled caller does not abort a shared fetch.
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		res, err := fetch(fetchCtx)
+		cancel()
+
+		c.mu.Lock()
+		if err == nil {
+			c.data = res
+			c.cachedAt = time.Now()
+		}
+		c.lastError = err
+		c.inFlight = nil
+		close(waitCh)
+		out := copyStatsMap(res)
+		c.mu.Unlock()
+
+		return out, err
+	}
+}
+
+func copyStatsMap(src map[string]docker.ContainerStats) map[string]docker.ContainerStats {
+	out := make(map[string]docker.ContainerStats, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
 
 func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 	if s.docker == nil {
@@ -22,6 +96,59 @@ func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 		containers = []docker.Container{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"containers": containers})
+}
+
+func (s *Server) handleContainerStats(w http.ResponseWriter, r *http.Request) {
+	if s.docker == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "docker client unavailable"})
+		return
+	}
+
+	statsMap, err := s.statsCache.getOrFetch(r.Context(), func(ctx context.Context) (map[string]docker.ContainerStats, error) {
+		containers, err := s.docker.ListContainers(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		var (
+			mu  sync.Mutex
+			wg  sync.WaitGroup
+			sem = make(chan struct{}, 4)
+			out = make(map[string]docker.ContainerStats)
+		)
+
+		for _, c := range containers {
+			if c.State != "running" {
+				continue
+			}
+			wg.Add(1)
+			go func(id string) {
+				defer wg.Done()
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-ctx.Done():
+					return
+				}
+
+				st, stErr := s.docker.ContainerStats(ctx, id)
+				if stErr != nil {
+					return
+				}
+				mu.Lock()
+				out[id] = st
+				mu.Unlock()
+			}(c.ID)
+		}
+		wg.Wait()
+		return out, nil
+	})
+	if err != nil {
+		writeDockerErr(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"stats": statsMap})
 }
 
 func (s *Server) handleInspectContainer(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +191,10 @@ func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeDockerErr(w, err)
 		return
+	}
+
+	if s.statsCache != nil {
+		s.statsCache.invalidate()
 	}
 
 	s.logger.Info("container action executed", "id", id, "action", action)

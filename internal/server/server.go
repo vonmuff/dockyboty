@@ -29,6 +29,7 @@ type Server struct {
 	etag           string
 	wsPingInterval time.Duration
 	wsPingTimeout  time.Duration
+	statsCache     *containerStatsCache
 }
 
 // New constructs the HTTP server with explicit dependencies.
@@ -55,6 +56,7 @@ func New(
 		etag:           computeStaticETag(staticFS),
 		wsPingInterval: 25 * time.Second,
 		wsPingTimeout:  10 * time.Second,
+		statsCache:     newContainerStatsCache(5 * time.Second),
 	}
 
 	mux := http.NewServeMux()
@@ -63,6 +65,7 @@ func New(
 	mux.Handle("GET /api/metrics", verifier.Middleware(http.HandlerFunc(s.handleMetrics)))
 	mux.Handle("GET /ws/metrics", verifier.Middleware(http.HandlerFunc(s.handleWSMetrics)))
 	mux.Handle("GET /api/containers", verifier.Middleware(http.HandlerFunc(s.handleListContainers)))
+	mux.Handle("GET /api/containers/stats", verifier.Middleware(http.HandlerFunc(s.handleContainerStats)))
 	mux.Handle("GET /api/containers/{id}", verifier.Middleware(http.HandlerFunc(s.handleInspectContainer)))
 	mux.Handle("POST /api/containers/{id}/{action}", verifier.Middleware(http.HandlerFunc(s.handleContainerAction)))
 	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))

@@ -39,6 +39,22 @@ func TestServer_ContainersRESTAndWSLogs(t *testing.T) {
 
 	id := listResp.Containers[0].ID
 
+	// Container stats (cached)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/containers/stats", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected /api/containers/stats 200, got %d", rec.Code)
+	}
+	var statsResp struct {
+		Stats map[string]docker.ContainerStats `json:"stats"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &statsResp); err != nil {
+		t.Fatalf("decode stats: %v", err)
+	}
+	if len(statsResp.Stats) == 0 || statsResp.Stats[id].MemUsage == 0 {
+		t.Fatalf("expected non-empty running container stats, got %+v", statsResp.Stats)
+	}
+
 	// Inspect container
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/containers/"+id, nil))
