@@ -192,8 +192,8 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
         const memLimit = detail.memory_limit > 0 ? formatBytes(detail.memory_limit) : 'без лимита';
         const compose = detail.compose_project ? `${detail.compose_project}/${detail.compose_service || ''}` : '—';
         const liveStatsRows = st
-            ? `<div class="detail-row"><span class="detail-key">CPU</span><span class="detail-val c-accent">${st.cpu_percent.toFixed(1)}%</span></div>
-               <div class="detail-row"><span class="detail-key">RAM</span><span class="detail-val c-blue">${escapeHtml(formatBytes(st.mem_usage))}${st.mem_percent > 0 ? ` (${st.mem_percent.toFixed(1)}%)` : ''}</span></div>`
+            ? `<div class="detail-row"><span class="detail-key">CPU</span><span class="detail-val tabular">${st.cpu_percent.toFixed(1)}%</span></div>
+               <div class="detail-row"><span class="detail-key">RAM</span><span class="detail-val tabular">${escapeHtml(formatBytes(st.mem_usage))}${st.mem_percent > 0 ? ` (${st.mem_percent.toFixed(1)}%)` : ''}</span></div>`
             : '';
 
         let stopArmed = false;
