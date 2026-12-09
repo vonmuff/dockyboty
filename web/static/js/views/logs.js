@@ -10,8 +10,8 @@ function detectLevel(line) {
     const msg = line.message || '';
     if (ERROR_RE.test(msg)) return 'error';
     if (WARN_RE.test(msg)) return 'warn';
-    if (line.stream === 'stderr') return 'warn';
     if (INFO_RE.test(msg)) return 'info';
+    if (line.stream === 'stderr') return 'warn';
     return 'normal';
 }
 
@@ -35,19 +35,34 @@ export function createLogsView(container, { haptic, toast }) {
         <div class="logs-toolbar">
             <div class="logs-row">
                 <select class="select-input" id="logs-select" aria-label="Контейнер">
-                    <option value="">Выберите контейнер...</option>
+                    <option value="">Выберите контейнер…</option>
                 </select>
-                <button class="btn" id="logs-pause" type="button">Пауза</button>
+                <button class="icon-btn log-act-btn" id="logs-pause" type="button" aria-label="Пауза" title="Пауза">
+                    <svg class="pause-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+                    </svg>
+                    <svg class="play-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="6 4 20 12 6 20 6 4"/>
+                    </svg>
+                </button>
+                <button class="icon-btn log-act-btn" id="logs-copy" type="button" aria-label="Копировать" title="Копировать">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                </button>
+                <button class="icon-btn log-act-btn" id="logs-clear" type="button" aria-label="Очистить" title="Очистить">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                    </svg>
+                </button>
             </div>
-            <div class="logs-row">
-                <input class="text-input" id="logs-search" type="search" placeholder="Фильтр по строкам...">
-                <button class="btn" id="logs-copy" type="button" title="Копировать">Копир.</button>
-                <button class="btn" id="logs-clear" type="button" title="Очистить">Очист.</button>
-            </div>
-            <div class="filter-row logs-level-row" id="logs-levels">
-                <button class="chip-btn active" data-level="all" type="button">Все</button>
-                <button class="chip-btn" data-level="error" type="button">Ошибки <span class="mono" id="cnt-log-err">0</span></button>
-                <button class="chip-btn" data-level="warn" type="button">Warn <span class="mono" id="cnt-log-warn">0</span></button>
+            <div class="logs-row logs-row-filter">
+                <input class="text-input" id="logs-search" type="search" placeholder="Фильтр…">
+                <div class="logs-level-group" id="logs-levels">
+                    <button class="chip-btn sm active" data-level="all" type="button">Все</button>
+                    <button class="chip-btn sm" data-level="error" type="button">Err <span class="mono tabular" id="cnt-log-err">0</span></button>
+                    <button class="chip-btn sm" data-level="warn" type="button">Warn <span class="mono tabular" id="cnt-log-warn">0</span></button>
+                </div>
             </div>
         </div>
         <div class="log-terminal-wrap">
@@ -214,19 +229,24 @@ export function createLogsView(container, { haptic, toast }) {
         renderAll();
     });
 
+    function syncPauseBtn() {
+        pauseBtn.classList.toggle('is-paused', paused);
+        const label = paused ? 'Продолжить' : 'Пауза';
+        pauseBtn.setAttribute('aria-label', label);
+        pauseBtn.title = label;
+    }
+
     selectEl.addEventListener('change', () => {
         selectedId = selectEl.value;
         paused = false;
-        pauseBtn.textContent = 'Пауза';
-        pauseBtn.classList.remove('warning');
+        syncPauseBtn();
         connectStream();
     });
 
     pauseBtn.addEventListener('click', () => {
         haptic?.('light');
         paused = !paused;
-        pauseBtn.textContent = paused ? 'Продолжить' : 'Пауза';
-        pauseBtn.classList.toggle('warning', paused);
+        syncPauseBtn();
         if (!paused) renderAll();
     });
 
