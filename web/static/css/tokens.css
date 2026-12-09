@@ -3,56 +3,85 @@
     --font-ui: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    --bg-main: var(--tg-theme-bg-color, #0f0f13);
-    --bg-card: var(--tg-theme-secondary-bg-color, #18181f);
-    --bg-card-hover: color-mix(in srgb, var(--bg-card) 86%, var(--text-primary) 14%);
+    /* Native Telegram / iOS grouped surfaces */
+    --bg-main: var(--tg-theme-secondary-bg-color, #0b0c0f);
+    --bg-card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #16171c));
+    --bg-card-hover: color-mix(in srgb, var(--bg-card) 88%, var(--text-primary) 12%);
+    --bg-elevated: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
+    --bg-glass: color-mix(in srgb, var(--bg-card) 78%, transparent);
     --bg-terminal: color-mix(in srgb, var(--bg-main) 68%, #000000 32%);
 
-    --accent: #74d4a7;
-    --accent-hover: #8be0b8;
-    --accent-fg: #11111b;
-    --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    /* 90/8/2 semantic accents (charts, status dots, critical alerts) */
+    --accent: #30d158;
+    --accent-hover: #3ae063;
+    --accent-fg: #0b0c0f;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 
-    --blue: #89b4fa;
-    --blue-soft: color-mix(in srgb, var(--blue) 16%, transparent);
-    --purple: #b4befe;
-    --purple-soft: color-mix(in srgb, var(--purple) 16%, transparent);
-    --pink: #f5a9d0;
-    --pink-soft: color-mix(in srgb, var(--pink) 16%, transparent);
-    --warning: #f59e0b;
-    --warning-soft: color-mix(in srgb, var(--warning) 16%, transparent);
-    --danger: var(--tg-theme-destructive-text-color, #ef4444);
-    --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+    --blue: #0a84ff;
+    --blue-soft: color-mix(in srgb, var(--blue) 14%, transparent);
+    --purple: #bf5af2;
+    --purple-soft: color-mix(in srgb, var(--purple) 14%, transparent);
+    --pink: #ff375f;
+    --pink-soft: color-mix(in srgb, var(--pink) 14%, transparent);
+    --warning: #ff9f0a;
+    --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
+    --danger: var(--tg-theme-destructive-text-color, #ff453a);
+    --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
 
-    --text-primary: var(--tg-theme-text-color, #ffffff);
-    --text-secondary: var(--tg-theme-hint-color, #9ca3af);
+    /* Typography */
+    --text-primary: var(--tg-theme-text-color, #f4f4f6);
+    --text-secondary: var(--tg-theme-subtitle-text-color, var(--tg-theme-hint-color, #8e8e93));
+    --text-section: var(--tg-theme-section-header-text-color, var(--text-secondary));
 
-    --border-subtle: color-mix(in srgb, var(--text-primary) 9%, transparent);
+    /* Hairline separators & interactive chips */
+    --separator: var(--tg-theme-section-separator-color, rgba(255, 255, 255, 0.08));
+    --hairline: 0.5px;
+    --border-subtle: var(--separator);
     --surface-chip: color-mix(in srgb, var(--text-primary) 7%, transparent);
-    --surface-chip-hover: color-mix(in srgb, var(--text-primary) 14%, transparent);
-    --bar-shadow: rgba(0, 0, 0, 0.35);
+    --surface-chip-hover: color-mix(in srgb, var(--text-primary) 13%, transparent);
+    --bar-shadow: rgba(0, 0, 0, 0.32);
 
+    /* Radii & Telegram safe-area insets */
     --radius-sm: 10px;
     --radius-md: 14px;
+    --radius-section: 14px;
     --radius-lg: 18px;
+    --radius-pill: 999px;
     --tg-top-inset: 0px;
+    --tg-bottom-inset: 0px;
+}
+
+@media (max-resolution: 1.5dppx) {
+    :root {
+        --hairline: 1px;
+    }
 }
 
 :root[data-theme="light"] {
     color-scheme: light;
-    --bg-main: #f3f4f7;
+    --bg-main: #f2f2f7;
     --bg-card: #ffffff;
-    --bg-terminal: #1b1e28;
-    --accent: #16a36a;
-    --accent-hover: #138a59;
+    --bg-card-hover: #f7f7fa;
+    --bg-elevated: #ffffff;
+    --bg-glass: rgba(255, 255, 255, 0.82);
+    --bg-terminal: #14161d;
+
+    --accent: #16a34a;
+    --accent-hover: #15803d;
     --accent-fg: #ffffff;
-    --blue: #2563eb;
-    --purple: #6366f1;
+    --blue: #007aff;
+    --purple: #7c3aed;
     --pink: #db2777;
-    --text-primary: #111827;
-    --text-secondary: #6b7280;
-    --border-subtle: rgba(17, 24, 39, 0.08);
-    --surface-chip: rgba(17, 24, 39, 0.05);
-    --surface-chip-hover: rgba(17, 24, 39, 0.11);
-    --bar-shadow: rgba(0, 0, 0, 0.09);
+    --warning: #d97706;
+    --danger: #dc2626;
+
+    --text-primary: #111114;
+    --text-secondary: #6e6e73;
+    --text-section: #6e6e73;
+
+    --separator: rgba(60, 60, 67, 0.12);
+    --border-subtle: var(--separator);
+    --surface-chip: rgba(17, 17, 20, 0.05);
+    --surface-chip-hover: rgba(17, 17, 20, 0.1);
+    --bar-shadow: rgba(0, 0, 0, 0.08);
 }

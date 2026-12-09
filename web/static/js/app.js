@@ -16,6 +16,10 @@ if (tg) {
     if (topInset > 0) {
         document.documentElement.style.setProperty('--tg-top-inset', `${topInset}px`);
     }
+    const bottomInset = tg.safeAreaInset?.bottom || 0;
+    if (bottomInset > 0) {
+        document.documentElement.style.setProperty('--tg-bottom-inset', `${bottomInset}px`);
+    }
 }
 
 function haptic(type = 'light') {
@@ -60,7 +64,7 @@ function applyTheme(theme, animate = false) {
     localStorage.setItem('dockyboty_theme', currentTheme);
 
     if (tg) {
-        const bg = currentTheme === 'light' ? '#f3f4f7' : '#0f0f13';
+        const bg = currentTheme === 'light' ? '#f2f2f7' : '#0b0c0f';
         try {
             tg.setHeaderColor?.(bg);
             tg.setBackgroundColor?.(bg);

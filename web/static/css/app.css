@@ -37,6 +37,10 @@ input, select, .log-output {
     font-family: var(--font-mono);
 }
 
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
 /* Smooth full-UI color scheme transition (active only during toggle) */
 html.theme-transitioning,
 html.theme-transitioning *,
@@ -86,23 +90,20 @@ html.theme-transitioning *::after {
 }
 
 .brand-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--warning);
-    box-shadow: 0 0 0 3px var(--warning-soft);
     flex-shrink: 0;
-    transition: background-color 0.25s ease, box-shadow 0.25s ease;
+    transition: background-color 0.25s ease;
 }
 
 .brand-dot.online {
     background: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .brand-dot.offline {
     background: var(--danger);
-    box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .brand-title {
@@ -321,9 +322,74 @@ html.theme-transitioning *::after {
 
 .card {
     background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-section);
     padding: 14px;
+}
+
+/* Native iOS / Telegram Inset Grouped List primitives */
+.section-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-section);
+    padding: 0 14px;
+    margin: 18px 0 7px;
+}
+
+.section-label:first-child {
+    margin-top: 2px;
+}
+
+.group-section {
+    background: var(--bg-card);
+    border-radius: var(--radius-section);
+    overflow: hidden;
+}
+
+.group-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+}
+
+.group-row + .group-row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 0;
+    height: var(--hairline);
+    background: var(--separator);
+    pointer-events: none;
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-secondary);
+}
+
+.status-dot.online,
+.status-dot.running {
+    background: var(--accent);
+}
+
+.status-dot.warn,
+.status-dot.restarting,
+.status-dot.paused {
+    background: var(--warning);
+}
+
+.status-dot.offline,
+.status-dot.dead,
+.status-dot.error {
+    background: var(--danger);
 }
 
 .host-banner {
@@ -365,8 +431,7 @@ html.theme-transitioning *::after {
 
 .kpi-card {
     background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-section);
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
@@ -587,8 +652,8 @@ html.theme-transitioning *::after {
 }
 
 .state-dot {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     flex-shrink: 0;
     background: var(--text-secondary);
@@ -596,17 +661,14 @@ html.theme-transitioning *::after {
 
 .state-dot.running {
     background: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .state-dot.restarting, .state-dot.paused {
     background: var(--warning);
-    box-shadow: 0 0 0 3px var(--warning-soft);
 }
 
 .state-dot.dead {
     background: var(--danger);
-    box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .container-info {
