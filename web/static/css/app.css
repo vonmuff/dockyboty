@@ -384,8 +384,36 @@ html.theme-transitioning *::after {
 .metric-head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 9px;
     margin-bottom: 12px;
+}
+
+.metric-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.metric-scrub-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: var(--surface-chip);
+    padding: 3px 8px;
+    border-radius: 99px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(-2px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    pointer-events: none;
+}
+
+.metric-scrub-pill.visible {
+    opacity: 1;
+    transform: translateY(0);
 }
 
 .metric-head-icon {
@@ -406,6 +434,8 @@ html.theme-transitioning *::after {
     height: 82px;
     display: block;
     margin-bottom: 12px;
+    cursor: crosshair;
+    touch-action: pan-y;
 }
 
 .metric-rows {

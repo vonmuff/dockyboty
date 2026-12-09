@@ -1,6 +1,6 @@
 /**
  * Crisp angular sparkline/area chart with continuous 60fps conveyor scrolling,
- * smooth Y-axis auto-scale damping, translucent tinted fill, and DPR scaling.
+ * smooth Y-axis auto-scale damping, interactive touch/mouse scrub crosshair, and DPR scaling.
  */
 export class LiveChart {
     constructor(canvas, {
@@ -10,6 +10,8 @@ export class LiveChart {
         autoScale = false,
         windowSize = 48,
         tickDurationMs = 1950,
+        onScrub = null,
+        haptic = null,
     } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
@@ -19,6 +21,8 @@ export class LiveChart {
         this.autoScale = autoScale;
         this.windowSize = windowSize;
         this.tickDurationMs = tickDurationMs;
+        this.onScrub = onScrub;
+        this.haptic = haptic;
 
         this.seriesA = [];
         this.seriesB = [];
@@ -27,6 +31,71 @@ export class LiveChart {
         this.rafId = null;
         this.displayedMaxY = maxVal;
         this.targetMaxY = maxVal;
+
+        // Scrub state: index within padded window (0..windowSize), or null
+        this.scrubWinIdx = null;
+        this.lastHapticIdx = null;
+        this.attachScrub();
+    }
+
+    attachScrub() {
+        const updateFromClientX = (clientX, isTouch) => {
+            const rect = this.canvas.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+            const stepX = rect.width / (this.windowSize - 1);
+            const offsetX = this.progress * stepX;
+            const rawIdx = Math.round((relX + offsetX) / stepX);
+            const count = this.windowSize + 1;
+            const clampedIdx = Math.max(0, Math.min(count - 1, rawIdx));
+
+            // Map padded window index -> offset from end of seriesA (0 = newest)
+            const offsetFromEnd = (count - 1) - clampedIdx;
+            if (offsetFromEnd >= this.seriesA.length) {
+                // Clamp to oldest available sample
+                if (this.seriesA.length === 0) return;
+                this.scrubWinIdx = count - this.seriesA.length;
+            } else {
+                this.scrubWinIdx = clampedIdx;
+            }
+
+            const finalOffsetFromEnd = (count - 1) - this.scrubWinIdx;
+            if (isTouch && this.lastHapticIdx !== this.scrubWinIdx) {
+                this.lastHapticIdx = this.scrubWinIdx;
+                this.haptic?.('selection');
+            }
+            this.onScrub?.(finalOffsetFromEnd);
+            this.draw();
+        };
+
+        const clearScrub = () => {
+            if (this.scrubWinIdx === null) return;
+            this.scrubWinIdx = null;
+            this.lastHapticIdx = null;
+            this.onScrub?.(null);
+            this.draw();
+        };
+
+        // PC mouse hover scrub
+        this.canvas.addEventListener('mousemove', (e) => {
+            updateFromClientX(e.clientX, false);
+        });
+        this.canvas.addEventListener('mouseleave', clearScrub);
+
+        // Mobile touch scrub
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            updateFromClientX(e.touches[0].clientX, true);
+        }, { passive: true });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length !== 1 || this.scrubWinIdx === null) return;
+            if (e.cancelable) e.preventDefault();
+            updateFromClientX(e.touches[0].clientX, true);
+        }, { passive: false });
+
+        this.canvas.addEventListener('touchend', clearScrub, { passive: true });
+        this.canvas.addEventListener('touchcancel', clearScrub, { passive: true });
     }
 
     setData(seriesA, seriesB = [], { animate = false } = {}) {
@@ -66,7 +135,6 @@ export class LiveChart {
             const elapsed = now - this.animStart;
             this.progress = Math.min(1, Math.max(0, elapsed / this.tickDurationMs));
 
-            // Smoothly damp Y-axis scale transitions (prevents jumps on Network spikes)
             const diff = this.targetMaxY - this.displayedMaxY;
             if (Math.abs(diff) > this.targetMaxY * 0.004) {
                 this.displayedMaxY += diff * 0.14;
@@ -133,13 +201,13 @@ export class LiveChart {
 
         const primaryColor = this.resolveColor(this.colorVar, '#74d4a7');
         const secondaryColor = this.secondaryColorVar ? this.resolveColor(this.secondaryColorVar, '#b4befe') : null;
+        const cardBg = this.resolveColor('--bg-card', '#18181f');
 
         const count = this.windowSize + 1;
         const winA = this.padWindow(this.seriesA, count);
         const winB = secondaryColor ? this.padWindow(this.seriesB, count) : null;
         const maxY = Math.max(1, this.displayedMaxY);
 
-        // Clip horizontally so incoming/outgoing points glide cleanly at edges
         ctx.beginPath();
         ctx.rect(0, 0, width, height);
         ctx.clip();
@@ -160,8 +228,41 @@ export class LiveChart {
         }
         this.drawAngularSeries(ctx, winA, primaryColor, stepX, offsetX, baseY, plotH, maxY, 0.22);
 
+        // Interactive scrub crosshair & point markers
+        if (this.scrubWinIdx !== null && this.scrubWinIdx >= 0 && this.scrubWinIdx < count) {
+            const sx = this.scrubWinIdx * stepX - offsetX;
+            if (sx >= -2 && sx <= width + 2) {
+                ctx.save();
+                ctx.strokeStyle = this.withAlpha(primaryColor, 0.55);
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(sx, padTop);
+                ctx.lineTo(sx, baseY);
+                ctx.stroke();
+                ctx.restore();
+
+                if (secondaryColor && winB) {
+                    const normB = Math.min(1, Math.max(0, (Number(winB[this.scrubWinIdx]) || 0) / maxY));
+                    this.drawDot(ctx, sx, baseY - normB * plotH, secondaryColor, cardBg);
+                }
+                const normA = Math.min(1, Math.max(0, (Number(winA[this.scrubWinIdx]) || 0) / maxY));
+                this.drawDot(ctx, sx, baseY - normA * plotH, primaryColor, cardBg);
+            }
+        }
+
         ctx.restore();
         return true;
+    }
+
+    drawDot(ctx, x, y, color, ringColor) {
+        ctx.beginPath();
+        ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = ringColor;
+        ctx.stroke();
     }
 
     padWindow(arr, n) {
@@ -178,7 +279,6 @@ export class LiveChart {
         const firstX = -offsetX;
         const lastX = (values.length - 1) * stepX - offsetX;
 
-        // Filled polygon
         ctx.beginPath();
         ctx.moveTo(firstX, baseY);
         for (let i = 0; i < values.length; i++) {
@@ -191,7 +291,6 @@ export class LiveChart {
         ctx.fillStyle = this.withAlpha(color, fillAlpha);
         ctx.fill();
 
-        // Crisp angular stroke
         ctx.beginPath();
         for (let i = 0; i < values.length; i++) {
             const x = i * stepX - offsetX;

@@ -102,7 +102,7 @@ const indicator = document.getElementById('tab-indicator');
 
 let activeIndex = 0;
 
-const serverView = createServerView(viewEls[0], { onConnectionStatus: setConnectionStatus });
+const serverView = createServerView(viewEls[0], { onConnectionStatus: setConnectionStatus, haptic });
 const logsView = createLogsView(viewEls[2], { haptic });
 const containersView = createContainersView(viewEls[1], {
     sheet,

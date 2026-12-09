@@ -1,8 +1,8 @@
 import { createReconnectingWS } from '../api.js';
 import { LiveChart } from '../chart.js';
-import { formatBytes, formatRate, formatUptime } from '../format.js';
+import { formatBytes, formatRate, formatTime, formatUptime } from '../format.js';
 
-export function createServerView(container, { onConnectionStatus }) {
+export function createServerView(container, { onConnectionStatus, haptic }) {
     container.innerHTML = `
         <div class="card host-banner">
             <div>
@@ -14,13 +14,16 @@ export function createServerView(container, { onConnectionStatus }) {
 
         <article class="card metric-card">
             <div class="metric-head">
-                <span class="metric-head-icon c-accent">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
-                        <path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/>
-                    </svg>
-                </span>
-                <span class="metric-head-title">CPU</span>
+                <div class="metric-head-left">
+                    <span class="metric-head-icon c-accent">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+                            <path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/>
+                        </svg>
+                    </span>
+                    <span class="metric-head-title">CPU</span>
+                </div>
+                <span class="metric-scrub-pill c-accent" id="scrub-cpu"></span>
             </div>
             <canvas class="chart-canvas" id="chart-cpu"></canvas>
             <div class="metric-rows">
@@ -56,12 +59,15 @@ export function createServerView(container, { onConnectionStatus }) {
 
         <article class="card metric-card">
             <div class="metric-head">
-                <span class="metric-head-icon c-blue">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v4m4-4v4m4-4v4m4-4v4"/>
-                    </svg>
-                </span>
-                <span class="metric-head-title">Memory</span>
+                <div class="metric-head-left">
+                    <span class="metric-head-icon c-blue">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v4m4-4v4m4-4v4m4-4v4"/>
+                        </svg>
+                    </span>
+                    <span class="metric-head-title">Memory</span>
+                </div>
+                <span class="metric-scrub-pill c-blue" id="scrub-ram"></span>
             </div>
             <canvas class="chart-canvas" id="chart-ram"></canvas>
             <div class="metric-rows">
@@ -97,12 +103,15 @@ export function createServerView(container, { onConnectionStatus }) {
 
         <article class="card metric-card">
             <div class="metric-head">
-                <span class="metric-head-icon c-purple">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7 20V4m0 0L3 8m4-4l4 4"/><path d="M17 4v16m0 0l4-4m-4 4l-4-4"/>
-                    </svg>
-                </span>
-                <span class="metric-head-title">Network</span>
+                <div class="metric-head-left">
+                    <span class="metric-head-icon c-purple">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 20V4m0 0L3 8m4-4l4 4"/><path d="M17 4v16m0 0l4-4m-4 4l-4-4"/>
+                        </svg>
+                    </span>
+                    <span class="metric-head-title">Network</span>
+                </div>
+                <span class="metric-scrub-pill c-pink" id="scrub-net"></span>
             </div>
             <canvas class="chart-canvas" id="chart-net"></canvas>
             <div class="metric-rows">
@@ -177,27 +186,60 @@ export function createServerView(container, { onConnectionStatus }) {
         barDisk: container.querySelector('#bar-disk'),
         diskUsed: container.querySelector('#srv-disk-used'),
         diskFree: container.querySelector('#srv-disk-free'),
+        scrubCpu: container.querySelector('#scrub-cpu'),
+        scrubRam: container.querySelector('#scrub-ram'),
+        scrubNet: container.querySelector('#scrub-net'),
     };
+
+    let history = [];
+    const maxHistory = 180;
+
+    function sampleAtOffset(offsetFromEnd) {
+        if (offsetFromEnd === null || offsetFromEnd < 0 || history.length === 0) return null;
+        const idx = history.length - 1 - offsetFromEnd;
+        return idx >= 0 && idx < history.length ? history[idx] : null;
+    }
+
+    function setScrubPill(el, text) {
+        if (!text) {
+            el.classList.remove('visible');
+            return;
+        }
+        el.textContent = text;
+        el.classList.add('visible');
+    }
 
     const cpuChart = new LiveChart(container.querySelector('#chart-cpu'), {
         colorVar: '--accent',
         maxVal: 100,
         windowSize: 48,
+        haptic,
+        onScrub(offset) {
+            const snap = sampleAtOffset(offset);
+            setScrubPill(els.scrubCpu, snap ? `${formatTime(snap.ts)} · ${snap.cpu_percent.toFixed(1)}%` : '');
+        },
     });
     const ramChart = new LiveChart(container.querySelector('#chart-ram'), {
         colorVar: '--blue',
         maxVal: 100,
         windowSize: 48,
+        haptic,
+        onScrub(offset) {
+            const snap = sampleAtOffset(offset);
+            setScrubPill(els.scrubRam, snap ? `${formatTime(snap.ts)} · ${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)` : '');
+        },
     });
     const netChart = new LiveChart(container.querySelector('#chart-net'), {
         colorVar: '--pink',
         secondaryColorVar: '--purple',
         autoScale: true,
         windowSize: 48,
+        haptic,
+        onScrub(offset) {
+            const snap = sampleAtOffset(offset);
+            setScrubPill(els.scrubNet, snap ? `${formatTime(snap.ts)} · ↓${formatRate(snap.net_rx_bytes_sec)} ↑${formatRate(snap.net_tx_bytes_sec)}` : '');
+        },
     });
-
-    let history = [];
-    const maxHistory = 180;
 
     function renderSnapshot(snap) {
         if (!snap) return;
