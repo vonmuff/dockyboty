@@ -73,6 +73,7 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.DEPLOY_PATH || '/opt/dockyboty' }}"
-            docker compose pull
+            mkdir -p /tmp/dockyboty-docker-cfg
+            DOCKER_CONFIG=/tmp/dockyboty-docker-cfg docker compose pull
             docker compose up -d
             docker image prune -f
