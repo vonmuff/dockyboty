@@ -9,7 +9,18 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
             <button class="chip-btn" data-filter="stopped" type="button">Stopped</button>
         </div>
         <div class="stack-list" id="cnt-list">
-            <div class="empty-state">Загрузка контейнеров...</div>
+            ${Array.from({ length: 3 }, () => `
+                <div class="skeleton-card">
+                    <div class="skeleton-left">
+                        <div class="skel skel-dot"></div>
+                        <div class="skel-stack">
+                            <div class="skel skel-line"></div>
+                            <div class="skel skel-line short"></div>
+                        </div>
+                    </div>
+                    <div class="skel skel-pill"></div>
+                </div>
+            `).join('')}
         </div>
     `;
 

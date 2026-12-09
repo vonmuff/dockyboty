@@ -17,7 +17,14 @@ export function createAlertsView(container, { onCountChange }) {
 
         <div class="section-head"><span class="section-title">Последние события</span></div>
         <div class="stack-list" id="alerts-list">
-            <div class="empty-state">Загрузка алертов...</div>
+            ${Array.from({ length: 2 }, () => `
+                <div class="skeleton-card">
+                    <div class="skel-stack">
+                        <div class="skel skel-line"></div>
+                        <div class="skel skel-line wide short"></div>
+                    </div>
+                </div>
+            `).join('')}
         </div>
     `;
 

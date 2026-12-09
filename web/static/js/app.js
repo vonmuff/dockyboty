@@ -1,5 +1,6 @@
 import { createSheet } from './sheet.js';
 import { createTabSwipeController } from './swipe.js';
+import { attachPullToRefresh } from './pullrefresh.js';
 import { createServerView } from './views/server.js';
 import { createContainersView } from './views/containers.js';
 import { createLogsView } from './views/logs.js';
@@ -169,11 +170,22 @@ themeBtn.addEventListener('click', () => {
     requestAnimationFrame(() => serverView.redraw());
 });
 
+function refreshActiveTab() {
+    if (activeIndex === 0) return serverView.refresh();
+    if (activeIndex === 1) return containersView.refresh();
+    if (activeIndex === 2) return logsView.refresh();
+    if (activeIndex === 3) return alertsView.refresh();
+}
+
 document.getElementById('refresh-btn').addEventListener('click', () => {
     haptic('light');
-    if (activeIndex === 0) serverView.refresh();
-    if (activeIndex === 1) containersView.refresh();
-    if (activeIndex === 2) logsView.refresh();
-    if (activeIndex === 3) alertsView.refresh();
+    refreshActiveTab();
     toast('Обновлено');
+});
+
+attachPullToRefresh({
+    indicator: document.getElementById('ptr-indicator'),
+    isBlocked: () => sheetBackdrop.classList.contains('open'),
+    onRefresh: refreshActiveTab,
+    haptic,
 });
