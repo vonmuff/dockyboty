@@ -76,11 +76,35 @@ export class LiveChart {
             this.draw();
         };
 
-        // PC mouse hover scrub
-        this.canvas.addEventListener('mousemove', (e) => {
+        // PC mouse: double-click and hold to scrub (ignores casual hover)
+        let lastMouseDownAt = 0;
+        let mouseScrubbing = false;
+
+        this.canvas.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            const now = Date.now();
+            if (now - lastMouseDownAt <= 380) {
+                mouseScrubbing = true;
+                lastMouseDownAt = 0;
+                e.preventDefault();
+                updateFromClientX(e.clientX, false);
+            } else {
+                lastMouseDownAt = now;
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!mouseScrubbing) return;
             updateFromClientX(e.clientX, false);
         });
-        this.canvas.addEventListener('mouseleave', clearScrub);
+
+        const endMouseScrub = () => {
+            if (!mouseScrubbing) return;
+            mouseScrubbing = false;
+            clearScrub();
+        };
+        window.addEventListener('mouseup', endMouseScrub);
+        window.addEventListener('blur', endMouseScrub);
 
         // Mobile touch scrub
         this.canvas.addEventListener('touchstart', (e) => {
