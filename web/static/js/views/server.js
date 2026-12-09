@@ -6,44 +6,20 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     container.innerHTML = `
         <article class="card metric-card">
             <div class="metric-head">
-                <div class="metric-head-left">
-                    <span class="metric-head-icon c-accent">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
-                            <path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/>
-                        </svg>
-                    </span>
-                    <span class="metric-head-title">CPU</span>
+                <span class="metric-head-title">CPU</span>
+                <div class="metric-head-right" id="slot-cpu">
+                    <span class="metric-primary" id="srv-cpu">—%</span>
+                    <span class="metric-scrub-pill" id="scrub-cpu"></span>
                 </div>
-                <span class="metric-scrub-pill c-accent" id="scrub-cpu"></span>
             </div>
             <canvas class="chart-canvas" id="chart-cpu"></canvas>
             <div class="metric-rows">
                 <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-accent">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                        </span>
-                        Usage
-                    </span>
-                    <span class="metric-row-val c-accent" id="srv-cpu">—%</span>
-                </div>
-                <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-muted">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                        </span>
-                        Load Avg
-                    </span>
+                    <span class="metric-row-left">Load Avg</span>
                     <span class="metric-row-val" id="srv-load-row">—</span>
                 </div>
                 <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-muted">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                        </span>
-                        Cores
-                    </span>
+                    <span class="metric-row-left">Cores</span>
                     <span class="metric-row-val c-muted" id="srv-cores">—</span>
                 </div>
             </div>
@@ -51,43 +27,20 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
 
         <article class="card metric-card">
             <div class="metric-head">
-                <div class="metric-head-left">
-                    <span class="metric-head-icon c-blue">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v4m4-4v4m4-4v4m4-4v4"/>
-                        </svg>
-                    </span>
-                    <span class="metric-head-title">Memory</span>
+                <span class="metric-head-title">Memory</span>
+                <div class="metric-head-right" id="slot-ram">
+                    <span class="metric-primary" id="srv-ram-used">—</span>
+                    <span class="metric-scrub-pill" id="scrub-ram"></span>
                 </div>
-                <span class="metric-scrub-pill c-blue" id="scrub-ram"></span>
             </div>
             <canvas class="chart-canvas" id="chart-ram"></canvas>
             <div class="metric-rows">
                 <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-blue">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20"/></svg>
-                        </span>
-                        Used
-                    </span>
-                    <span class="metric-row-val c-blue" id="srv-ram-used">—</span>
-                </div>
-                <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-muted">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/></svg>
-                        </span>
-                        Available
-                    </span>
+                    <span class="metric-row-left">Available</span>
                     <span class="metric-row-val" id="srv-ram-avail">—</span>
                 </div>
                 <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-muted">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>
-                        </span>
-                        Swap
-                    </span>
+                    <span class="metric-row-left">Swap</span>
                     <span class="metric-row-val c-muted" id="srv-swap">—</span>
                 </div>
             </div>
@@ -95,43 +48,29 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
 
         <article class="card metric-card">
             <div class="metric-head">
-                <div class="metric-head-left">
-                    <span class="metric-head-icon c-purple">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 20V4m0 0L3 8m4-4l4 4"/><path d="M17 4v16m0 0l4-4m-4 4l-4-4"/>
-                        </svg>
-                    </span>
-                    <span class="metric-head-title">Network</span>
+                <span class="metric-head-title">Network</span>
+                <div class="metric-head-right" id="slot-net">
+                    <span class="metric-scrub-pill" id="scrub-net"></span>
                 </div>
-                <span class="metric-scrub-pill c-pink" id="scrub-net"></span>
             </div>
             <canvas class="chart-canvas" id="chart-net"></canvas>
             <div class="metric-rows">
                 <div class="metric-row">
                     <span class="metric-row-left">
-                        <span class="metric-row-icon c-pink">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 19h16"/></svg>
-                        </span>
+                        <span class="legend-dot pink"></span>
                         Download
                     </span>
-                    <span class="metric-row-val c-pink" id="srv-net-rx">—</span>
+                    <span class="metric-row-val" id="srv-net-rx">—</span>
                 </div>
                 <div class="metric-row">
                     <span class="metric-row-left">
-                        <span class="metric-row-icon c-purple">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0l-4 4m4-4l4 4"/><path d="M4 19h16"/></svg>
-                        </span>
+                        <span class="legend-dot purple"></span>
                         Upload
                     </span>
-                    <span class="metric-row-val c-purple" id="srv-net-tx">—</span>
+                    <span class="metric-row-val" id="srv-net-tx">—</span>
                 </div>
                 <div class="metric-row">
-                    <span class="metric-row-left">
-                        <span class="metric-row-icon c-muted">
-                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-                        </span>
-                        Total
-                    </span>
+                    <span class="metric-row-left">Total</span>
                     <span class="metric-row-val c-muted" id="srv-net-total">—</span>
                 </div>
             </div>
@@ -139,16 +78,10 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
 
         <article class="card metric-card">
             <div class="metric-head">
-                <div class="metric-head-left">
-                    <span class="metric-head-icon c-accent">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
-                        </svg>
-                    </span>
-                    <span class="metric-head-title">Disk /</span>
-                </div>
+                <span class="metric-head-title">Disk /</span>
+                <span class="metric-primary" id="srv-disk-pct">—%</span>
             </div>
-            <div class="progress-track" style="margin-bottom:12px;height:6px">
+            <div class="progress-track metric-disk-bar">
                 <div class="progress-fill" id="bar-disk" style="width:0%"></div>
             </div>
             <div class="metric-rows">
@@ -175,8 +108,12 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         netTx: container.querySelector('#srv-net-tx'),
         netTotal: container.querySelector('#srv-net-total'),
         barDisk: container.querySelector('#bar-disk'),
+        diskPct: container.querySelector('#srv-disk-pct'),
         diskUsed: container.querySelector('#srv-disk-used'),
         diskFree: container.querySelector('#srv-disk-free'),
+        slotCpu: container.querySelector('#slot-cpu'),
+        slotRam: container.querySelector('#slot-ram'),
+        slotNet: container.querySelector('#slot-net'),
         scrubCpu: container.querySelector('#scrub-cpu'),
         scrubRam: container.querySelector('#scrub-ram'),
         scrubNet: container.querySelector('#scrub-net'),
@@ -191,13 +128,15 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         return idx >= 0 && idx < history.length ? history[idx] : null;
     }
 
-    function setScrubPill(el, text) {
+    function setScrubPill(slotEl, pillEl, text) {
         if (!text) {
-            el.classList.remove('visible');
+            slotEl.classList.remove('scrubbing');
+            pillEl.classList.remove('visible');
             return;
         }
-        el.textContent = text;
-        el.classList.add('visible');
+        pillEl.textContent = text;
+        slotEl.classList.add('scrubbing');
+        pillEl.classList.add('visible');
     }
 
     const cpuChart = new LiveChart(container.querySelector('#chart-cpu'), {
@@ -208,7 +147,7 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
-            setScrubPill(els.scrubCpu, snap ? `${formatTime(snap.ts)} · ${snap.cpu_percent.toFixed(1)}%` : '');
+            setScrubPill(els.slotCpu, els.scrubCpu, snap ? `${formatTime(snap.ts)} · ${snap.cpu_percent.toFixed(1)}%` : '');
         },
     });
     const ramChart = new LiveChart(container.querySelector('#chart-ram'), {
@@ -219,7 +158,7 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
-            setScrubPill(els.scrubRam, snap ? `${formatTime(snap.ts)} · ${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)` : '');
+            setScrubPill(els.slotRam, els.scrubRam, snap ? `${formatTime(snap.ts)} · ${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)` : '');
         },
     });
     const netChart = new LiveChart(container.querySelector('#chart-net'), {
@@ -231,15 +170,14 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         haptic,
         onScrub(offset) {
             const snap = sampleAtOffset(offset);
-            setScrubPill(els.scrubNet, snap ? `${formatTime(snap.ts)} · ↓${formatRate(snap.net_rx_bytes_sec)} ↑${formatRate(snap.net_tx_bytes_sec)}` : '');
+            setScrubPill(els.slotNet, els.scrubNet, snap ? `${formatTime(snap.ts)} · ↓${formatRate(snap.net_rx_bytes_sec)} ↑${formatRate(snap.net_tx_bytes_sec)}` : '');
         },
     });
 
-    function applyLevelColor(el, pct, defaultClass) {
-        el.classList.remove(defaultClass, 'c-warn', 'c-crit');
+    function applyLevelColor(el, pct) {
+        el.classList.remove('c-warn', 'c-crit');
         if (pct >= 90) el.classList.add('c-crit');
         else if (pct >= 75) el.classList.add('c-warn');
-        else el.classList.add(defaultClass);
     }
 
     function renderSnapshot(snap) {
@@ -250,12 +188,12 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         });
 
         els.cpu.textContent = `${snap.cpu_percent.toFixed(1)}%`;
-        applyLevelColor(els.cpu, snap.cpu_percent, 'c-accent');
+        applyLevelColor(els.cpu, snap.cpu_percent);
         els.loadRow.textContent = `${snap.load1.toFixed(2)} · ${snap.load5.toFixed(2)} · ${snap.load15.toFixed(2)}`;
         els.cores.textContent = `${snap.cpu_cores} vCPU`;
 
-        els.ramUsed.textContent = `${formatBytes(snap.mem_used)} (${snap.mem_percent.toFixed(1)}%)`;
-        applyLevelColor(els.ramUsed, snap.mem_percent, 'c-blue');
+        els.ramUsed.textContent = `${formatBytes(snap.mem_used)} · ${snap.mem_percent.toFixed(1)}%`;
+        applyLevelColor(els.ramUsed, snap.mem_percent);
         els.ramAvail.textContent = `${formatBytes(snap.mem_available)} / ${formatBytes(snap.mem_total)}`;
         els.swap.textContent = snap.swap_total > 0
             ? `${formatBytes(snap.swap_used)} / ${formatBytes(snap.swap_total)}`
@@ -266,10 +204,12 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         els.netTotal.textContent = `↓${formatBytes(snap.net_rx_total)} ↑${formatBytes(snap.net_tx_total)}`;
 
         const diskPct = Math.max(0, Math.min(100, Number(snap.disk_percent) || 0));
+        els.diskPct.textContent = `${diskPct.toFixed(1)}%`;
+        applyLevelColor(els.diskPct, diskPct);
         els.barDisk.style.width = `${diskPct}%`;
         els.barDisk.classList.toggle('crit', diskPct >= 90);
         els.barDisk.classList.toggle('warn', diskPct >= 75 && diskPct < 90);
-        els.diskUsed.textContent = `${formatBytes(snap.disk_used)} (${diskPct.toFixed(1)}%)`;
+        els.diskUsed.textContent = formatBytes(snap.disk_used);
         els.diskFree.textContent = `${formatBytes(snap.disk_free)} / ${formatBytes(snap.disk_total)}`;
     }
 
