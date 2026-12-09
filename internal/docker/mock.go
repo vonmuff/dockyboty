@@ -93,6 +93,7 @@ func NewMockClient() *MockClient {
 		subscribers: make(map[chan Event]struct{}),
 	}
 	for _, it := range items {
+		it.Container.ComposeProject = it.ComposeProject
 		m.containers[it.ID] = it
 	}
 	return m

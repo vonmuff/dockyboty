@@ -92,8 +92,9 @@ func (c *UnixClient) ListContainers(ctx context.Context) ([]Container, error) {
 		Names   []string `json:"Names"`
 		Image   string   `json:"Image"`
 		State   string   `json:"State"`
-		Status  string   `json:"Status"`
-		Created int64    `json:"Created"`
+		Status  string            `json:"Status"`
+		Created int64             `json:"Created"`
+		Labels  map[string]string `json:"Labels"`
 		Ports   []struct {
 			PrivatePort uint16 `json:"PrivatePort"`
 			PublicPort  uint16 `json:"PublicPort"`
@@ -125,14 +126,15 @@ func (c *UnixClient) ListContainers(ctx context.Context) ([]Container, error) {
 			}
 		}
 		out = append(out, Container{
-			ID:      item.ID,
-			ShortID: shortID(item.ID),
-			Name:    name,
-			Image:   item.Image,
-			State:   item.State,
-			Status:  item.Status,
-			Created: item.Created,
-			Ports:   ports,
+			ID:             item.ID,
+			ShortID:        shortID(item.ID),
+			Name:           name,
+			Image:          item.Image,
+			State:          item.State,
+			Status:         item.Status,
+			Created:        item.Created,
+			Ports:          ports,
+			ComposeProject: item.Labels["com.docker.compose.project"],
 		})
 	}
 

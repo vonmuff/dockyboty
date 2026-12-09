@@ -14,14 +14,15 @@ var (
 
 // Container is a compact summary of a Docker container for list views.
 type Container struct {
-	ID      string   `json:"id"`
-	ShortID string   `json:"short_id"`
-	Name    string   `json:"name"`
-	Image   string   `json:"image"`
-	State   string   `json:"state"`
-	Status  string   `json:"status"`
-	Created int64    `json:"created"`
-	Ports   []string `json:"ports,omitempty"`
+	ID             string   `json:"id"`
+	ShortID        string   `json:"short_id"`
+	Name           string   `json:"name"`
+	Image          string   `json:"image"`
+	State          string   `json:"state"`
+	Status         string   `json:"status"`
+	Created        int64    `json:"created"`
+	Ports          []string `json:"ports,omitempty"`
+	ComposeProject string   `json:"compose_project,omitempty"`
 }
 
 // ContainerDetail holds extended metadata returned by inspect.
