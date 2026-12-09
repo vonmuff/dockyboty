@@ -23,10 +23,12 @@ func TestCollector_ReadsProcAndCalculatesDeltas(t *testing.T) {
 	writeFixture(t, filepath.Join(procDir, "meminfo"), "MemTotal:        1000000 kB\nMemAvailable:     250000 kB\nSwapTotal:        500000 kB\nSwapFree:         400000 kB\n")
 	writeFixture(t, filepath.Join(procDir, "loadavg"), "0.42 0.35 0.28 1/120 4321\n")
 	writeFixture(t, filepath.Join(procDir, "uptime"), "12345.67 24000.00\n")
-	writeFixture(t, filepath.Join(procDir, "net", "dev"), ""+
+	writeFixture(t, filepath.Join(procDir, "1", "net", "dev"), ""+
 		"Inter-|   Receive                                                |  Transmit\n"+
 		" face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n"+
 		"    lo: 999999 10 0 0 0 0 0 0 999999 10 0 0 0 0 0 0\n"+
+		"docker0: 55555 10 0 0 0 0 0 0 55555 10 0 0 0 0 0 0\n"+
+		"veth123: 44444 10 0 0 0 0 0 0 44444 10 0 0 0 0 0 0\n"+
 		"  eth0: 1000 10 0 0 0 0 0 0 2000 10 0 0 0 0 0 0\n")
 
 	rootDir := t.TempDir()

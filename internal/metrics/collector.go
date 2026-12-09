@@ -429,13 +429,22 @@ func (c *Collector) readDisk() (diskStats, error) {
 }
 
 func (c *Collector) readNetDev() (uint64, uint64, error) {
-	f, err := os.Open(filepath.Join(c.hostProc, "net", "dev"))
+	// Prefer PID 1's net/dev so a containerized collector with HOST_PROC=/host/proc
+	// reads the host network namespace rather than its own container namespace.
+	path := filepath.Join(c.hostProc, "1", "net", "dev")
+	f, err := os.Open(path)
 	if err != nil {
-		return 0, 0, err
+		f, err = os.Open(filepath.Join(c.hostProc, "net", "dev"))
+		if err != nil {
+			return 0, 0, err
+		}
 	}
 	defer f.Close()
 
-	var rxTotal, txTotal uint64
+	var physRx, physTx uint64
+	var allRx, allTx uint64
+	hasPhys := false
+
 	scanner := bufio.NewScanner(f)
 	lineNo := 0
 	for scanner.Scan() {
@@ -458,12 +467,27 @@ func (c *Collector) readNetDev() (uint64, uint64, error) {
 		}
 		rx, err1 := strconv.ParseUint(fields[0], 10, 64)
 		tx, err2 := strconv.ParseUint(fields[8], 10, 64)
-		if err1 == nil && err2 == nil {
-			rxTotal += rx
-			txTotal += tx
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		allRx += rx
+		allTx += tx
+		if !isVirtualDockerIface(iface) {
+			hasPhys = true
+			physRx += rx
+			physTx += tx
 		}
 	}
-	return rxTotal, txTotal, scanner.Err()
+	if hasPhys {
+		return physRx, physTx, scanner.Err()
+	}
+	return allRx, allTx, scanner.Err()
+}
+
+func isVirtualDockerIface(name string) bool {
+	return strings.HasPrefix(name, "veth") ||
+		strings.HasPrefix(name, "br-") ||
+		strings.HasPrefix(name, "docker")
 }
 
 func readHostname(hostRoot string) string {
