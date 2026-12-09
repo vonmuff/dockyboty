@@ -6,7 +6,7 @@
     --bg-main: var(--tg-theme-bg-color, #0f0f13);
     --bg-card: var(--tg-theme-secondary-bg-color, #18181f);
     --bg-card-hover: color-mix(in srgb, var(--bg-card) 86%, var(--text-primary) 14%);
-    --bg-terminal: #0a0b0f;
+    --bg-terminal: color-mix(in srgb, var(--bg-main) 68%, #000000 32%);
 
     --accent: #74d4a7;
     --accent-hover: #8be0b8;
@@ -42,7 +42,7 @@
     color-scheme: light;
     --bg-main: #f3f4f7;
     --bg-card: #ffffff;
-    --bg-terminal: #14161d;
+    --bg-terminal: #1b1e28;
     --accent: #16a36a;
     --accent-hover: #138a59;
     --accent-fg: #ffffff;

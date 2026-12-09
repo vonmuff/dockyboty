@@ -785,7 +785,7 @@ html.theme-transitioning *::after {
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     padding: 10px;
-    height: calc(100vh - 320px);
+    height: calc(100dvh - 272px - var(--tg-top-inset) - env(safe-area-inset-bottom, 0px));
     min-height: 260px;
     overflow-y: auto;
     font-family: var(--font-mono);
