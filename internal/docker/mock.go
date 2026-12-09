@@ -149,6 +149,34 @@ func (m *MockClient) InspectContainer(_ context.Context, id string) (ContainerDe
 	return *c, nil
 }
 
+func (m *MockClient) ContainerStats(_ context.Context, id string) (ContainerStats, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	c, ok := m.findLocked(id)
+	if !ok {
+		return ContainerStats{}, ErrNotFound
+	}
+	if c.State != "running" {
+		return ContainerStats{}, nil
+	}
+
+	limit := uint64(c.MemoryLimit)
+	if limit == 0 {
+		limit = 1024 * 1024 * 1024
+	}
+	switch c.Name {
+	case "nginx-proxy":
+		return ContainerStats{CPUPercent: 0.3, MemUsage: 18 * 1024 * 1024, MemLimit: limit, MemPercent: 14.1}, nil
+	case "dockyboty":
+		return ContainerStats{CPUPercent: 0.1, MemUsage: 11 * 1024 * 1024, MemLimit: limit, MemPercent: 17.2}, nil
+	case "postgres-main":
+		return ContainerStats{CPUPercent: 1.8, MemUsage: 148 * 1024 * 1024, MemLimit: limit, MemPercent: 38.5}, nil
+	default:
+		return ContainerStats{CPUPercent: 0.5, MemUsage: 32 * 1024 * 1024, MemLimit: limit, MemPercent: 6.2}, nil
+	}
+}
+
 func (m *MockClient) StartContainer(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

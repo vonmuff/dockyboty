@@ -55,10 +55,19 @@ type Event struct {
 	Time          int64  `json:"time"`
 }
 
+// ContainerStats holds a point-in-time CPU and memory reading for a container.
+type ContainerStats struct {
+	CPUPercent float64 `json:"cpu_percent"`
+	MemUsage   uint64  `json:"mem_usage"`
+	MemLimit   uint64  `json:"mem_limit"`
+	MemPercent float64 `json:"mem_percent"`
+}
+
 // Client abstracts Docker Engine API operations for both live Unix socket and mock modes.
 type Client interface {
 	ListContainers(ctx context.Context) ([]Container, error)
 	InspectContainer(ctx context.Context, id string) (ContainerDetail, error)
+	ContainerStats(ctx context.Context, id string) (ContainerStats, error)
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string) error
 	RestartContainer(ctx context.Context, id string) error

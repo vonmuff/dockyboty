@@ -39,6 +39,13 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 			"HostConfig":{"Memory":134217728}
 		}`))
 	})
+	mux.HandleFunc("GET /containers/111111111111bbbb/stats", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"cpu_stats":{"cpu_usage":{"total_usage":300000000},"system_cpu_usage":2000000000,"online_cpus":2},
+			"precpu_stats":{"cpu_usage":{"total_usage":200000000},"system_cpu_usage":1000000000},
+			"memory_stats":{"usage":62914560,"limit":134217728,"stats":{"inactive_file":10485760}}
+		}`))
+	})
 	mux.HandleFunc("POST /containers/111111111111bbbb/restart", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -78,6 +85,15 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 	}
 	if detail.RestartCount != 2 || detail.Health != "healthy" || detail.ComposeProject != "infra" {
 		t.Fatalf("unexpected detail: %+v", detail)
+	}
+
+	// Stats: cpuDelta=1e8, sysDelta=1e9, cpus=2 -> 20.0%; mem=60MiB-10MiB=50MiB / 128MiB
+	st, err := client.ContainerStats(ctx, "111111111111bbbb")
+	if err != nil {
+		t.Fatalf("ContainerStats: %v", err)
+	}
+	if st.CPUPercent != 20.0 || st.MemUsage != 50*1024*1024 {
+		t.Fatalf("unexpected container stats: %+v", st)
 	}
 
 	// Actions

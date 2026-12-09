@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -238,6 +239,90 @@ func (c *UnixClient) InspectContainer(ctx context.Context, id string) (Container
 		MemoryLimit:    raw.HostConfig.Memory,
 		ComposeProject: raw.Config.Labels["com.docker.compose.project"],
 		ComposeService: raw.Config.Labels["com.docker.compose.service"],
+	}, nil
+}
+
+// ContainerStats fetches a one-shot CPU and memory snapshot via /containers/{id}/stats?stream=0.
+func (c *UnixClient) ContainerStats(ctx context.Context, id string) (ContainerStats, error) {
+	if err := validateID(id); err != nil {
+		return ContainerStats{}, err
+	}
+	endpoint := c.baseURL + "/containers/" + url.PathEscape(id) + "/stats?stream=0"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ContainerStats{}, err
+	}
+	resp, err := c.apiClient.Do(req)
+	if err != nil {
+		return ContainerStats{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return ContainerStats{}, ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return ContainerStats{}, readDockerError(resp)
+	}
+
+	var raw struct {
+		CPUStats struct {
+			CPUUsage struct {
+				TotalUsage  uint64   `json:"total_usage"`
+				PercpuUsage []uint64 `json:"percpu_usage"`
+			} `json:"cpu_usage"`
+			SystemCPUUsage uint64 `json:"system_cpu_usage"`
+			OnlineCPUs     uint32 `json:"online_cpus"`
+		} `json:"cpu_stats"`
+		PreCPUStats struct {
+			CPUUsage struct {
+				TotalUsage uint64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+			SystemCPUUsage uint64 `json:"system_cpu_usage"`
+		} `json:"precpu_stats"`
+		MemoryStats struct {
+			Usage uint64            `json:"usage"`
+			Limit uint64            `json:"limit"`
+			Stats map[string]uint64 `json:"stats"`
+		} `json:"memory_stats"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return ContainerStats{}, fmt.Errorf("decode container stats: %w", err)
+	}
+
+	var cpuPct float64
+	if raw.CPUStats.CPUUsage.TotalUsage > raw.PreCPUStats.CPUUsage.TotalUsage &&
+		raw.CPUStats.SystemCPUUsage > raw.PreCPUStats.SystemCPUUsage {
+		cpuDelta := float64(raw.CPUStats.CPUUsage.TotalUsage - raw.PreCPUStats.CPUUsage.TotalUsage)
+		sysDelta := float64(raw.CPUStats.SystemCPUUsage - raw.PreCPUStats.SystemCPUUsage)
+		cpus := float64(raw.CPUStats.OnlineCPUs)
+		if cpus == 0 {
+			cpus = float64(len(raw.CPUStats.CPUUsage.PercpuUsage))
+		}
+		if cpus == 0 {
+			cpus = 1
+		}
+		cpuPct = math.Round((cpuDelta/sysDelta)*cpus*1000) / 10
+	}
+
+	// Subtract inactive_file (cgroup v2) or cache (cgroup v1) to match `docker stats`.
+	memUsed := raw.MemoryStats.Usage
+	if inactive, ok := raw.MemoryStats.Stats["inactive_file"]; ok && memUsed >= inactive {
+		memUsed -= inactive
+	} else if cache, ok := raw.MemoryStats.Stats["cache"]; ok && memUsed >= cache {
+		memUsed -= cache
+	}
+
+	var memPct float64
+	if raw.MemoryStats.Limit > 0 {
+		memPct = math.Round((float64(memUsed)/float64(raw.MemoryStats.Limit))*1000) / 10
+	}
+
+	return ContainerStats{
+		CPUPercent: cpuPct,
+		MemUsage:   memUsed,
+		MemLimit:   raw.MemoryStats.Limit,
+		MemPercent: memPct,
 	}, nil
 }
 
