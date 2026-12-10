@@ -29,4 +29,5 @@ type Diagnosis struct {
 	Actions   []string `json:"actions"`    // concrete next steps
 	Model     string   `json:"model"`
 	LinesUsed int      `json:"lines_used"`
+	Cached    bool     `json:"cached,omitempty"`
 }

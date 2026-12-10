@@ -28,6 +28,7 @@ function renderDiagnosisHtml(diag) {
     const metaParts = [];
     if (diag.model) metaParts.push(diag.model);
     if (typeof diag.lines_used === 'number') metaParts.push(`${diag.lines_used} строк`);
+    if (diag.cached) metaParts.push('кэш');
     const metaHtml = metaParts.length > 0
         ? `<div class="diag-meta mono tabular">${escapeHtml(metaParts.join(' · '))}</div>`
         : '';

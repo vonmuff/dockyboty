@@ -60,10 +60,14 @@ func main() {
 	var aiAnalyzer ai.Analyzer
 	if cfg.AIAPIKey != "" {
 		logger.Info("ai log triage enabled", "model", cfg.AIModel)
-		aiAnalyzer = ai.NewClient(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, cfg.AITimeout)
+		aiAnalyzer = ai.NewCachedAnalyzer(
+			ai.NewClient(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, cfg.AITimeout),
+			15*time.Minute,
+			32,
+		)
 	} else if cfg.MockDocker {
 		logger.Info("using mock ai analyzer")
-		aiAnalyzer = ai.NewMockAnalyzer()
+		aiAnalyzer = ai.NewCachedAnalyzer(ai.NewMockAnalyzer(), 15*time.Minute, 32)
 	}
 
 	tgBot := bot.New(
