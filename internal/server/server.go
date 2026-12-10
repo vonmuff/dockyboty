@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"dockyboty/internal/ai"
 	"dockyboty/internal/alerts"
 	"dockyboty/internal/auth"
 	"dockyboty/internal/docker"
@@ -25,6 +26,7 @@ type Server struct {
 	metrics        metrics.Provider
 	docker         docker.Client
 	alerts         alerts.Provider
+	ai             ai.Analyzer
 	staticFS       fs.FS
 	etag           string
 	wsPingInterval time.Duration
@@ -39,6 +41,7 @@ func New(
 	metricsProvider metrics.Provider,
 	dockerClient docker.Client,
 	alertsProvider alerts.Provider,
+	aiAnalyzer ai.Analyzer,
 	staticFS fs.FS,
 	logger *slog.Logger,
 ) *Server {
@@ -52,6 +55,7 @@ func New(
 		metrics:        metricsProvider,
 		docker:         dockerClient,
 		alerts:         alertsProvider,
+		ai:             aiAnalyzer,
 		staticFS:       staticFS,
 		etag:           computeStaticETag(staticFS),
 		wsPingInterval: 25 * time.Second,
@@ -67,9 +71,11 @@ func New(
 	mux.Handle("GET /api/containers", verifier.Middleware(http.HandlerFunc(s.handleListContainers)))
 	mux.Handle("GET /api/containers/stats", verifier.Middleware(http.HandlerFunc(s.handleContainerStats)))
 	mux.Handle("GET /api/containers/{id}", verifier.Middleware(http.HandlerFunc(s.handleInspectContainer)))
+	mux.Handle("POST /api/containers/{id}/analyze", verifier.Middleware(http.HandlerFunc(s.handleAnalyzeContainer)))
 	mux.Handle("POST /api/containers/{id}/{action}", verifier.Middleware(http.HandlerFunc(s.handleContainerAction)))
 	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))
 	mux.Handle("GET /api/alerts", verifier.Middleware(http.HandlerFunc(s.handleAlerts)))
+	mux.Handle("GET /api/ai/status", verifier.Middleware(http.HandlerFunc(s.handleAIStatus)))
 
 	if staticFS != nil {
 		fileServer := http.FileServerFS(staticFS)

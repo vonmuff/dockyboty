@@ -19,7 +19,7 @@ import (
 func TestServer_ContainersRESTAndWSLogs(t *testing.T) {
 	mockDocker := docker.NewMockClient()
 	verifier := auth.NewVerifier("", 1, time.Hour, true)
-	srv := New(":0", verifier, nil, mockDocker, nil, nil, nil)
+	srv := New(":0", verifier, nil, mockDocker, nil, nil, nil, nil)
 
 	// List containers
 	rec := httptest.NewRecorder()

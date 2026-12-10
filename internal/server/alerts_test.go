@@ -23,7 +23,7 @@ func TestServer_AlertsEndpoint(t *testing.T) {
 	})
 
 	verifier := auth.NewVerifier("", 1, time.Hour, true)
-	srv := New(":0", verifier, nil, nil, mgr, nil, nil)
+	srv := New(":0", verifier, nil, nil, mgr, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/alerts", nil))

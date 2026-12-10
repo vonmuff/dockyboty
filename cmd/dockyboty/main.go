@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"dockyboty/internal/ai"
 	"dockyboty/internal/alerts"
 	"dockyboty/internal/auth"
 	"dockyboty/internal/bot"
@@ -80,8 +81,17 @@ func main() {
 	)
 	go alertsMgr.Run(ctx)
 
+	var aiAnalyzer ai.Analyzer
+	if cfg.AIAPIKey != "" {
+		logger.Info("ai log triage enabled", "model", cfg.AIModel)
+		aiAnalyzer = ai.NewClient(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, cfg.AITimeout)
+	} else if cfg.MockDocker {
+		logger.Info("using mock ai analyzer")
+		aiAnalyzer = ai.NewMockAnalyzer()
+	}
+
 	verifier := auth.NewVerifier(cfg.BotToken, cfg.AdminID, cfg.AuthMaxAge, cfg.DevAuthBypass)
-	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, alertsMgr, staticFS, logger)
+	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, alertsMgr, aiAnalyzer, staticFS, logger)
 
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server exited with error", "err", err)

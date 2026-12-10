@@ -21,7 +21,7 @@ func TestServer_MetricsRESTAndWebSocket(t *testing.T) {
 	collector.CollectOnce()
 
 	verifier := auth.NewVerifier("", 1, time.Hour, true)
-	srv := New(":0", verifier, collector, nil, nil, nil, nil)
+	srv := New(":0", verifier, collector, nil, nil, nil, nil, nil)
 
 	// REST /api/metrics
 	rec := httptest.NewRecorder()
@@ -79,7 +79,7 @@ func TestServer_WSKeepalivePingSucceeds(t *testing.T) {
 	collector.CollectOnce()
 
 	verifier := auth.NewVerifier("", 1, time.Hour, true)
-	srv := New(":0", verifier, collector, nil, nil, nil, nil)
+	srv := New(":0", verifier, collector, nil, nil, nil, nil, nil)
 	srv.wsPingInterval = 40 * time.Millisecond
 	srv.wsPingTimeout = 500 * time.Millisecond
 
