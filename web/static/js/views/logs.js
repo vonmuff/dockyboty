@@ -40,7 +40,7 @@ export function createLogsView(container, { sheet, haptic, toast }) {
                 </select>
                 <button class="icon-btn log-act-btn" id="logs-analyze" type="button" aria-label="Разобрать логи" title="Разобрать логи" hidden>
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/>
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                     </svg>
                 </button>
                 <button class="icon-btn log-act-btn" id="logs-pause" type="button" aria-label="Пауза" title="Пауза">
