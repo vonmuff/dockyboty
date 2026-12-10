@@ -31,6 +31,11 @@ type Config struct {
 	AlertCooldown      time.Duration
 	SSLDomains         []string
 	SSLWarnDays        int
+
+	AIAPIKey  string
+	AIModel   string
+	AIAPIURL  string
+	AITimeout time.Duration
 }
 
 // Load reads optional .env (without overriding existing process env) and parses Config.
@@ -53,6 +58,10 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 		AlertDiskThreshold: 85,
 		AlertCooldown:      15 * time.Minute,
 		SSLWarnDays:        14,
+		AIAPIKey:           getString(lookup, "AI_API_KEY", ""),
+		AIModel:            getString(lookup, "AI_MODEL", "gemini-2.5-flash"),
+		AIAPIURL:           getString(lookup, "AI_API_URL", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
+		AITimeout:          20 * time.Second,
 	}
 
 	var err error
@@ -79,6 +88,9 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if cfg.SSLWarnDays, err = getInt(lookup, "SSL_WARN_DAYS", 14); err != nil {
 		return Config{}, fmt.Errorf("invalid SSL_WARN_DAYS: %w", err)
+	}
+	if cfg.AITimeout, err = getDuration(lookup, "AI_TIMEOUT", 20*time.Second); err != nil {
+		return Config{}, fmt.Errorf("invalid AI_TIMEOUT: %w", err)
 	}
 
 	rawDomains := getString(lookup, "SSL_DOMAINS", "")
@@ -121,6 +133,9 @@ func (c Config) Validate() error {
 	}
 	if c.SSLWarnDays < 0 {
 		return errors.New("SSL_WARN_DAYS must be non-negative")
+	}
+	if c.AITimeout <= 0 {
+		return errors.New("AI_TIMEOUT must be positive")
 	}
 	return nil
 }
