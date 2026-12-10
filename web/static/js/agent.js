@@ -49,6 +49,13 @@ function renderLoadingHtml() {
     `;
 }
 
+function formatAgentText(text) {
+    let html = escapeHtml(text || '');
+    html = html.replace(/`([^`\n]+)`/g, '<code class="agent-code">$1</code>');
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    return html;
+}
+
 function renderAnswerHtml(res) {
     const metaParts = [];
     if (res.model) metaParts.push(res.model);
@@ -59,7 +66,7 @@ function renderAnswerHtml(res) {
     return `
         <div class="group-section">
             <div class="group-row agent-answer-row">
-                <div class="agent-answer">${escapeHtml(res.answer || '')}</div>
+                <div class="agent-answer">${formatAgentText(res.answer)}</div>
                 ${metaParts.length > 0 ? `<div class="diag-meta mono tabular agent-meta">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
             </div>
         </div>

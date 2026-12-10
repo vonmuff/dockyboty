@@ -1541,6 +1541,19 @@ body:has(.sheet-backdrop.open) .ai-fab {
     -webkit-user-select: text;
 }
 
+.agent-answer strong {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.agent-code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-chip);
+    padding: 1px 5px;
+    border-radius: 5px;
+}
+
 .agent-meta {
     margin-top: 2px;
     padding-top: 8px;
