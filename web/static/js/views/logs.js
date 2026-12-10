@@ -38,11 +38,6 @@ export function createLogsView(container, { sheet, haptic, toast }) {
                 <select class="select-input" id="logs-select" aria-label="Контейнер">
                     <option value="">Выберите контейнер…</option>
                 </select>
-                <button class="icon-btn log-act-btn" id="logs-analyze" type="button" aria-label="Разобрать логи" title="Разобрать логи" hidden>
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                    </svg>
-                </button>
                 <button class="icon-btn log-act-btn" id="logs-pause" type="button" aria-label="Пауза" title="Пауза">
                     <svg class="pause-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
@@ -85,7 +80,6 @@ export function createLogsView(container, { sheet, haptic, toast }) {
     `;
 
     const selectEl = container.querySelector('#logs-select');
-    const analyzeBtn = container.querySelector('#logs-analyze');
     const pauseBtn = container.querySelector('#logs-pause');
     const copyBtn = container.querySelector('#logs-copy');
     const clearBtn = container.querySelector('#logs-clear');
@@ -280,7 +274,7 @@ export function createLogsView(container, { sheet, haptic, toast }) {
         renderAll();
     });
 
-    analyzeBtn.addEventListener('click', () => {
+    function analyzeCurrent() {
         if (!selectedId) {
             toast?.('Выберите контейнер');
             return;
@@ -295,14 +289,12 @@ export function createLogsView(container, { sheet, haptic, toast }) {
             containerName: name,
             lines,
         });
-    });
+    }
 
     searchEl.addEventListener('input', renderAll);
 
     return {
-        setAIEnabled(enabled) {
-            analyzeBtn.hidden = !enabled;
-        },
+        analyzeCurrent,
         setContainers(list) {
             const prev = selectedId || selectEl.value;
             selectEl.innerHTML = `<option value="">Выберите контейнер...</option>` + list.map((c) => (

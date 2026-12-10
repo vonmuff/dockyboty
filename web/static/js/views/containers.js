@@ -300,7 +300,64 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
         }
     }
 
+    function openAnalyzePicker() {
+        if (containers.length === 0) {
+            toast?.('Нет контейнеров для разбора');
+            return;
+        }
+        if (containers.length === 1) {
+            openDiagnosisSheet({
+                sheet,
+                haptic,
+                containerId: containers[0].id,
+                containerName: containers[0].name,
+            });
+            return;
+        }
+        haptic('light');
+        sheet.open({
+            title: 'Разобрать логи',
+            html: `
+                <div class="group-section" id="diag-pick-list">
+                    ${containers.map((c) => {
+                        const { text: cleanStatus, health } = parseHealthFromStatus(c.status);
+                        let dotClass = '';
+                        if (health === 'unhealthy' || c.state === 'dead') dotClass = 'dead';
+                        else if (c.state === 'restarting' || c.state === 'paused' || health === 'starting') dotClass = 'warn';
+                        else if (c.state === 'running') dotClass = 'running';
+                        const sub = cleanStatus ? `${formatImageName(c.image)} · ${cleanStatus}` : formatImageName(c.image);
+                        return `
+                            <div class="group-row diag-pick-row" data-id="${escapeHtml(c.id)}" role="button" tabindex="0">
+                                <div class="container-left">
+                                    <span class="status-dot ${dotClass}"></span>
+                                    <div class="container-info">
+                                        <div class="container-name">${escapeHtml(c.name)}</div>
+                                        <div class="container-meta">${escapeHtml(sub)}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `,
+            onMount(body) {
+                body.querySelector('#diag-pick-list')?.addEventListener('click', (e) => {
+                    const row = e.target.closest('.diag-pick-row');
+                    if (!row) return;
+                    const picked = containers.find((item) => item.id === row.dataset.id);
+                    if (!picked) return;
+                    openDiagnosisSheet({
+                        sheet,
+                        haptic,
+                        containerId: picked.id,
+                        containerName: picked.name,
+                    });
+                });
+            },
+        });
+    }
+
     refresh();
 
-    return { refresh };
+    return { refresh, openAnalyzePicker };
 }

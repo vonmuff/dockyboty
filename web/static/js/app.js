@@ -143,13 +143,29 @@ const containersView = createContainersView(viewEls[1], {
     },
 });
 
+const aiFab = document.getElementById('ai-fab');
+
+function syncAIFab() {
+    const show = aiEnabled && (activeIndex === 1 || activeIndex === 2);
+    aiFab.classList.toggle('visible', show);
+}
+
+aiFab.addEventListener('click', () => {
+    if (activeIndex === 2) {
+        logsView.analyzeCurrent();
+    } else if (activeIndex === 1) {
+        containersView.openAnalyzePicker();
+    }
+});
+
 apiGet('/api/ai/status')
     .then((res) => {
         aiEnabled = Boolean(res?.enabled);
-        logsView.setAIEnabled?.(aiEnabled);
+        syncAIFab();
     })
     .catch(() => {
         aiEnabled = false;
+        syncAIFab();
     });
 const alertsView = createAlertsView(viewEls[3], {
     onCountChange(count) {
@@ -175,6 +191,7 @@ function applyActiveTab(nextIdx) {
     });
 
     // Manage live log WS & refresh views on enter
+    syncAIFab();
     logsView.setActive(activeIndex === 2);
     if (activeIndex === 0) requestAnimationFrame(() => serverView.redraw());
     if (activeIndex === 1) containersView.refresh();
