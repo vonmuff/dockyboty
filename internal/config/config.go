@@ -59,7 +59,7 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 		AlertCooldown:      15 * time.Minute,
 		SSLWarnDays:        14,
 		AIAPIKey:           getString(lookup, "AI_API_KEY", ""),
-		AIModel:            getString(lookup, "AI_MODEL", "gemini-2.5-flash"),
+		AIModel:            getString(lookup, "AI_MODEL", "gemini-3.5-flash-lite"),
 		AIAPIURL:           getString(lookup, "AI_API_URL", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
 		AITimeout:          20 * time.Second,
 	}

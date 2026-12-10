@@ -52,7 +52,7 @@ func TestLoadFromLookup_ValidProductionConfig(t *testing.T) {
 	if cfg.AdminID != 42 || cfg.ListenAddr != "127.0.0.1:9090" || cfg.AuthMaxAge != 2*time.Hour {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
-	if cfg.AIModel != "gemini-2.5-flash" || cfg.AITimeout != 20*time.Second || cfg.AIAPIKey != "" {
+	if cfg.AIModel != "gemini-3.5-flash-lite" || cfg.AITimeout != 20*time.Second || cfg.AIAPIKey != "" {
 		t.Fatalf("unexpected AI defaults: model=%q timeout=%v key=%q", cfg.AIModel, cfg.AITimeout, cfg.AIAPIKey)
 	}
 }
