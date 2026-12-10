@@ -274,13 +274,18 @@ export function createLogsView(container, { sheet, haptic, toast }) {
         renderAll();
     });
 
+    function getSelectedName() {
+        if (!selectedId) return '';
+        const opt = selectEl.selectedOptions?.[0];
+        return opt ? opt.textContent.replace(/\s*\([^)]*\)\s*$/, '').trim() : selectedId;
+    }
+
     function analyzeCurrent() {
         if (!selectedId) {
             toast?.('Выберите контейнер');
             return;
         }
-        const opt = selectEl.selectedOptions?.[0];
-        const name = opt ? opt.textContent.replace(/\s*\([^)]*\)\s*$/, '').trim() : selectedId;
+        const name = getSelectedName();
         const lines = buffer.slice(-100).map((l) => l.message);
         openDiagnosisSheet({
             sheet,
@@ -295,6 +300,7 @@ export function createLogsView(container, { sheet, haptic, toast }) {
 
     return {
         analyzeCurrent,
+        getSelectedName,
         setContainers(list) {
             const prev = selectedId || selectEl.value;
             selectEl.innerHTML = `<option value="">Выберите контейнер...</option>` + list.map((c) => (

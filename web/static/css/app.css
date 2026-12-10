@@ -1475,6 +1475,79 @@ body:has(.sheet-backdrop.open) .ai-fab {
     left: 33px;
 }
 
+/* Ops Agent Sheet */
+.agent-root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.agent-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.agent-input {
+    height: 40px;
+    border-radius: 12px;
+}
+
+.agent-send-btn {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 12px;
+    background: var(--text-primary);
+    color: var(--bg-main);
+}
+
+.agent-send-btn:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.agent-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.agent-chip {
+    font-size: 12px;
+    padding: 6px 11px;
+}
+
+.agent-chip:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.agent-answer-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 13px 14px;
+}
+
+.agent-answer {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.agent-meta {
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: var(--hairline) solid var(--separator);
+    word-break: break-word;
+}
+
 /* Toast */
 .toast {
     position: fixed;

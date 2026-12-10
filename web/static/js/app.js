@@ -1,4 +1,5 @@
 import { apiGet } from './api.js';
+import { openAgentSheet } from './agent.js';
 import { createSheet } from './sheet.js';
 import { createTabSwipeController } from './swipe.js';
 import { attachPullToRefresh } from './pullrefresh.js';
@@ -122,6 +123,7 @@ const indicator = document.getElementById('tab-indicator');
 
 let activeIndex = 0;
 let aiEnabled = false;
+let agentEnabled = false;
 
 const serverView = createServerView(viewEls[0], {
     onConnectionStatus: setConnectionStatus,
@@ -146,11 +148,16 @@ const containersView = createContainersView(viewEls[1], {
 const aiFab = document.getElementById('ai-fab');
 
 function syncAIFab() {
-    const show = aiEnabled && (activeIndex === 1 || activeIndex === 2);
+    const show = agentEnabled || (aiEnabled && (activeIndex === 1 || activeIndex === 2));
     aiFab.classList.toggle('visible', show);
 }
 
 aiFab.addEventListener('click', () => {
+    if (agentEnabled) {
+        const ctxContainer = activeIndex === 2 ? logsView.getSelectedName() : '';
+        openAgentSheet({ sheet, haptic, contextContainer: ctxContainer });
+        return;
+    }
     if (activeIndex === 2) {
         logsView.analyzeCurrent();
     } else if (activeIndex === 1) {
@@ -161,10 +168,12 @@ aiFab.addEventListener('click', () => {
 apiGet('/api/ai/status')
     .then((res) => {
         aiEnabled = Boolean(res?.enabled);
+        agentEnabled = Boolean(res?.agent);
         syncAIFab();
     })
     .catch(() => {
         aiEnabled = false;
+        agentEnabled = false;
         syncAIFab();
     });
 const alertsView = createAlertsView(viewEls[3], {
