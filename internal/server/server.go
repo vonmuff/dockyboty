@@ -27,6 +27,7 @@ type Server struct {
 	docker         docker.Client
 	alerts         alerts.Provider
 	ai             ai.Analyzer
+	agent          ai.Agent
 	staticFS       fs.FS
 	etag           string
 	wsPingInterval time.Duration
@@ -76,6 +77,7 @@ func New(
 	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))
 	mux.Handle("GET /api/alerts", verifier.Middleware(http.HandlerFunc(s.handleAlerts)))
 	mux.Handle("GET /api/ai/status", verifier.Middleware(http.HandlerFunc(s.handleAIStatus)))
+	mux.Handle("POST /api/ai/ask", verifier.Middleware(http.HandlerFunc(s.handleAIAsk)))
 
 	if staticFS != nil {
 		fileServer := http.FileServerFS(staticFS)
@@ -90,6 +92,11 @@ func New(
 	}
 
 	return s
+}
+
+// SetAgent attaches an optional read-only Ops agent for POST /api/ai/ask.
+func (s *Server) SetAgent(a ai.Agent) {
+	s.agent = a
 }
 
 // Handler returns the underlying HTTP handler (useful for httptest).

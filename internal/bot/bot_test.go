@@ -108,11 +108,27 @@ func TestBot_WhitelistAndCommands(t *testing.T) {
 		t.Fatalf("unexpected /analyze reply: %+v", sent)
 	}
 
+	// Admin /ask with provider
+	b.SetAskProvider(func(_ context.Context, q string) string {
+		return "<b>Агент:</b> " + q
+	})
+	b.handleUpdate(ctx, update{
+		UpdateID: 6,
+		Message: &message{
+			From: &user{ID: 42, FirstName: "Admin"},
+			Chat: chat{ID: 42},
+			Text: "/ask как сервер?",
+		},
+	})
+	if len(sent) != 5 || !strings.Contains(sent[4]["text"].(string), "Агент:</b> как сервер?") {
+		t.Fatalf("unexpected /ask reply: %+v", sent)
+	}
+
 	// SendAlert -> delivers to adminID
 	if err := b.SendAlert(ctx, "<b>RAM High</b>"); err != nil {
 		t.Fatalf("SendAlert: %v", err)
 	}
-	if len(sent) != 5 || int64(sent[4]["chat_id"].(float64)) != 42 {
-		t.Fatalf("unexpected SendAlert payload: %+v", sent[4])
+	if len(sent) != 6 || int64(sent[5]["chat_id"].(float64)) != 42 {
+		t.Fatalf("unexpected SendAlert payload: %+v", sent[5])
 	}
 }

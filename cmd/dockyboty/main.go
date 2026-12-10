@@ -102,14 +102,58 @@ func main() {
 	}
 	go alertsMgr.Run(ctx)
 
+	opsTools := ai.NewOpsTools(ai.OpsDeps{
+		Metrics: collector,
+		Docker:  dockerClient,
+		GetAlerts: func() any {
+			return map[string]any{
+				"rules":  alertsMgr.Rules(),
+				"alerts": alertsMgr.List(),
+				"ssl":    alertsMgr.SSLStatuses(),
+			}
+		},
+	})
+
+	var opsAgent ai.Agent
+	if cfg.AIAPIKey != "" {
+		opsAgent = ai.NewAgent(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, 30*time.Second, opsTools)
+	} else if cfg.MockDocker {
+		opsAgent = ai.NewMockAgent(opsTools)
+	}
+	if opsAgent != nil {
+		tgBot.SetAskProvider(func(askCtx context.Context, question string) string {
+			return formatAgentAnswer(askCtx, opsAgent, question)
+		})
+	}
+
 	verifier := auth.NewVerifier(cfg.BotToken, cfg.AdminID, cfg.AuthMaxAge, cfg.DevAuthBypass)
 	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, alertsMgr, aiAnalyzer, staticFS, logger)
+	if opsAgent != nil {
+		srv.SetAgent(opsAgent)
+	}
 
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server exited with error", "err", err)
 		os.Exit(1)
 	}
 	logger.Info("dockyboty stopped cleanly")
+}
+
+func formatAgentAnswer(ctx context.Context, agent ai.Agent, question string) string {
+	askCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+
+	res, err := agent.Ask(askCtx, question)
+	if err != nil {
+		return fmt.Sprintf("Ошибка Ops-агента: <code>%s</code>", bot.EscapeHTML(err.Error()))
+	}
+
+	var b strings.Builder
+	b.WriteString(bot.EscapeHTML(res.Answer))
+	if len(res.ToolsUsed) > 0 {
+		fmt.Fprintf(&b, "\n\n<i>Инструменты: %s</i>", bot.EscapeHTML(strings.Join(res.ToolsUsed, ", ")))
+	}
+	return b.String()
 }
 
 func formatContainerAnalysis(ctx context.Context, d docker.Client, analyzer ai.Analyzer, target string) string {

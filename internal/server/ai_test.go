@@ -94,3 +94,46 @@ func TestAnalyzeContainer_WithMockAnalyzer(t *testing.T) {
 		t.Fatalf("expected lines fetched from StreamLogs, got %+v", resEmpty.Diagnosis)
 	}
 }
+
+func TestAIAsk_WithMockAgent(t *testing.T) {
+	verifier := auth.NewVerifier("", 0, time.Hour, true)
+	mockDocker := docker.NewMockClient()
+	srv := New(":0", verifier, nil, mockDocker, nil, nil, nil, nil)
+
+	// Without agent -> 503
+	reqOff := httptest.NewRequest(http.MethodPost, "/api/ai/ask", bytes.NewBufferString(`{"question":"status?"}`))
+	recOff := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recOff, reqOff)
+	if recOff.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when agent disabled, got %d", recOff.Code)
+	}
+
+	// Attach mock agent
+	tools := ai.NewOpsTools(ai.OpsDeps{Docker: mockDocker})
+	srv.SetAgent(ai.NewMockAgent(tools))
+
+	// Empty question -> 400
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/ai/ask", bytes.NewBufferString(`{"question":"   "}`))
+	recBad := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on empty question, got %d", recBad.Code)
+	}
+
+	// Valid question -> 200
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/ai/ask", bytes.NewBufferString(`{"question":"Как контейнеры?"}`))
+	recOK := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", recOK.Code, recOK.Body.String())
+	}
+	var out struct {
+		Result ai.AgentAnswer `json:"result"`
+	}
+	if err := json.Unmarshal(recOK.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if out.Result.Answer == "" || len(out.Result.ToolsUsed) == 0 {
+		t.Fatalf("unexpected agent result: %+v", out.Result)
+	}
+}

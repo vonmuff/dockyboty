@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"dockyboty/internal/ai"
@@ -15,10 +16,52 @@ type analyzeRequestBody struct {
 	Lines []string `json:"lines"`
 }
 
+type askRequestBody struct {
+	Question string `json:"question"`
+}
+
 func (s *Server) handleAIStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled": s.ai != nil,
+		"agent":   s.agent != nil,
 	})
+}
+
+func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
+	if s.agent == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "ops agent is not configured"})
+		return
+	}
+
+	var body askRequestBody
+	if r.Body != nil {
+		dec := json.NewDecoder(io.LimitReader(r.Body, 16*1024))
+		if err := dec.Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+			return
+		}
+	}
+
+	question := strings.TrimSpace(body.Question)
+	if question == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "question is required"})
+		return
+	}
+	if len(question) > 1000 {
+		question = question[:1000]
+	}
+
+	askCtx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	defer cancel()
+
+	res, err := s.agent.Ask(askCtx, question)
+	if err != nil {
+		s.logger.Warn("ops agent ask failed", "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"result": res})
 }
 
 func (s *Server) handleAnalyzeContainer(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,9 @@ type StatusProvider func(ctx context.Context) string
 // AnalyzeProvider runs AI log diagnosis for a container name or ID and returns HTML text.
 type AnalyzeProvider func(ctx context.Context, target string) string
 
+// AskProvider runs the read-only Ops agent for a free-form question and returns HTML text.
+type AskProvider func(ctx context.Context, question string) string
+
 // Bot is a lightweight Telegram Bot API client using stdlib net/http.
 type Bot struct {
 	token           string
@@ -29,6 +32,7 @@ type Bot struct {
 	pollClient      *http.Client
 	statusProvider  StatusProvider
 	analyzeProvider AnalyzeProvider
+	askProvider     AskProvider
 	logger          *slog.Logger
 }
 
@@ -52,6 +56,11 @@ func New(token string, adminID int64, webAppURL string, statusProvider StatusPro
 // SetAnalyzeProvider attaches an optional handler for the /analyze <container> command.
 func (b *Bot) SetAnalyzeProvider(p AnalyzeProvider) {
 	b.analyzeProvider = p
+}
+
+// SetAskProvider attaches an optional handler for the /ask <question> command.
+func (b *Bot) SetAskProvider(p AskProvider) {
+	b.askProvider = p
 }
 
 // Run starts long polling for incoming Telegram messages until ctx is canceled.
@@ -152,10 +161,15 @@ func (b *Bot) handleUpdate(ctx context.Context, upd update) {
 		b.handleStatus(ctx, upd.Message.Chat.ID)
 	case "/analyze":
 		b.handleAnalyze(ctx, upd.Message.Chat.ID, strings.TrimSpace(arg))
+	case "/ask":
+		b.handleAsk(ctx, upd.Message.Chat.ID, strings.TrimSpace(arg))
 	case "/help":
 		help := "<b>DockyBoty</b>\n/start — открыть Mini App\n/status — краткая сводка сервера и Docker"
 		if b.analyzeProvider != nil {
 			help += "\n/analyze &lt;container&gt; — разбор логов контейнера"
+		}
+		if b.askProvider != nil {
+			help += "\n/ask &lt;вопрос&gt; — спросить read-only Ops-агента"
 		}
 		_ = b.sendMessage(ctx, upd.Message.Chat.ID, help, nil)
 	}
@@ -203,6 +217,21 @@ func (b *Bot) handleAnalyze(ctx context.Context, chatID int64, target string) {
 	text := b.analyzeProvider(ctx, target)
 	if err := b.sendMessage(ctx, chatID, text, nil); err != nil {
 		b.logger.Warn("failed to reply /analyze", "err", err)
+	}
+}
+
+func (b *Bot) handleAsk(ctx context.Context, chatID int64, question string) {
+	if b.askProvider == nil {
+		_ = b.sendMessage(ctx, chatID, "Ops-агент не настроен (укажите <code>AI_API_KEY</code>).", nil)
+		return
+	}
+	if question == "" {
+		_ = b.sendMessage(ctx, chatID, "Использование: <code>/ask Почему тормозит сервер?</code>", nil)
+		return
+	}
+	text := b.askProvider(ctx, question)
+	if err := b.sendMessage(ctx, chatID, text, nil); err != nil {
+		b.logger.Warn("failed to reply /ask", "err", err)
 	}
 }
 
