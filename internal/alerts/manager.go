@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"dockyboty/internal/ai"
 	"dockyboty/internal/docker"
 	"dockyboty/internal/metrics"
 )
@@ -63,6 +65,7 @@ type Manager struct {
 	metrics  metrics.Provider
 	docker   docker.Client
 	notifier Notifier
+	analyzer ai.Analyzer
 	logger   *slog.Logger
 	now      func() time.Time
 	sslCheck func(ctx context.Context, domain string, warnDays int, now time.Time) SSLStatus
@@ -114,6 +117,13 @@ func NewManager(
 		active:   make(map[string]bool),
 		sslState: make([]SSLStatus, 0, len(sslDomains)),
 	}
+}
+
+// SetAnalyzer attaches an optional AI analyzer used to enrich crash/OOM alerts.
+func (m *Manager) SetAnalyzer(a ai.Analyzer) {
+	m.mu.Lock()
+	m.analyzer = a
+	m.mu.Unlock()
 }
 
 // Run starts background watchers for metrics, Docker events, and SSL expiry until ctx is canceled.
@@ -259,9 +269,10 @@ func (m *Manager) EvaluateDockerEvent(ctx context.Context, ev docker.Event) {
 		name = ev.ContainerID
 	}
 
+	var fired bool
 	switch ev.Action {
 	case "oom":
-		m.Trigger(ctx, Alert{
+		fired = m.Trigger(ctx, Alert{
 			Key:      "docker:oom:" + name,
 			Source:   "docker",
 			Severity: SeverityCritical,
@@ -277,13 +288,75 @@ func (m *Manager) EvaluateDockerEvent(ctx context.Context, ev docker.Event) {
 		if code == "" {
 			code = "unknown"
 		}
-		m.Trigger(ctx, Alert{
+		fired = m.Trigger(ctx, Alert{
 			Key:      "docker:die:" + name,
 			Source:   "docker",
 			Severity: SeverityCritical,
 			Title:    fmt.Sprintf("Контейнер упал: %s", name),
 			Message:  fmt.Sprintf("Контейнер %s завершился с кодом %s", name, code),
 		})
+	}
+
+	if fired && ev.ContainerID != "" {
+		m.mu.RLock()
+		analyzer := m.analyzer
+		m.mu.RUnlock()
+		if analyzer != nil && m.docker != nil && m.notifier != nil {
+			go m.sendCrashDiagnosis(ctx, analyzer, ev.ContainerID, name)
+		}
+	}
+}
+
+func (m *Manager) sendCrashDiagnosis(parentCtx context.Context, analyzer ai.Analyzer, containerID, fallbackName string) {
+	diagCtx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
+	defer cancel()
+
+	detail, err := m.docker.InspectContainer(diagCtx, containerID)
+	if err != nil {
+		detail.Name = fallbackName
+	}
+
+	logCtx, logCancel := context.WithTimeout(diagCtx, 5*time.Second)
+	linesCh, errCh := m.docker.StreamLogs(logCtx, containerID, 60, false)
+	var lines []string
+	for l := range linesCh {
+		if l.Message != "" {
+			lines = append(lines, l.Message)
+		}
+	}
+	<-errCh
+	logCancel()
+
+	diag, err := analyzer.AnalyzeLogs(diagCtx, ai.LogRequest{
+		ContainerName: detail.Name,
+		Image:         detail.Image,
+		State:         detail.State,
+		Status:        detail.Status,
+		Health:        detail.Health,
+		ExitCode:      detail.ExitCode,
+		OOMKilled:     detail.OOMKilled,
+		RestartCount:  detail.RestartCount,
+		MemoryLimit:   detail.MemoryLimit,
+		Lines:         lines,
+	})
+	if err != nil {
+		m.logger.Warn("crash ai diagnosis failed", "container", detail.Name, "err", err)
+		return
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "🔍 <b>Разбор: %s</b>\n%s", html.EscapeString(detail.Name), html.EscapeString(diag.Summary))
+	if diag.RootCause != "" {
+		fmt.Fprintf(&b, "\n\n<b>Причина:</b>\n<code>%s</code>", html.EscapeString(diag.RootCause))
+	}
+	if len(diag.Actions) > 0 {
+		b.WriteString("\n\n<b>Что проверить:</b>")
+		for _, step := range diag.Actions {
+			fmt.Fprintf(&b, "\n• %s", html.EscapeString(step))
+		}
+	}
+	if err := m.notifier.SendAlert(diagCtx, b.String()); err != nil {
+		m.logger.Warn("failed to send crash diagnosis alert", "container", detail.Name, "err", err)
 	}
 }
 

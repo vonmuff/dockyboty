@@ -57,6 +57,15 @@ func main() {
 		dockerClient = docker.NewClient(cfg.DockerSocket)
 	}
 
+	var aiAnalyzer ai.Analyzer
+	if cfg.AIAPIKey != "" {
+		logger.Info("ai log triage enabled", "model", cfg.AIModel)
+		aiAnalyzer = ai.NewClient(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, cfg.AITimeout)
+	} else if cfg.MockDocker {
+		logger.Info("using mock ai analyzer")
+		aiAnalyzer = ai.NewMockAnalyzer()
+	}
+
 	tgBot := bot.New(
 		cfg.BotToken,
 		cfg.AdminID,
@@ -66,6 +75,11 @@ func main() {
 		},
 		logger,
 	)
+	if aiAnalyzer != nil {
+		tgBot.SetAnalyzeProvider(func(analyzeCtx context.Context, target string) string {
+			return formatContainerAnalysis(analyzeCtx, dockerClient, aiAnalyzer, target)
+		})
+	}
 	go tgBot.Run(ctx)
 
 	alertsMgr := alerts.NewManager(
@@ -79,16 +93,10 @@ func main() {
 		tgBot,
 		logger,
 	)
-	go alertsMgr.Run(ctx)
-
-	var aiAnalyzer ai.Analyzer
-	if cfg.AIAPIKey != "" {
-		logger.Info("ai log triage enabled", "model", cfg.AIModel)
-		aiAnalyzer = ai.NewClient(cfg.AIAPIURL, cfg.AIAPIKey, cfg.AIModel, cfg.AITimeout)
-	} else if cfg.MockDocker {
-		logger.Info("using mock ai analyzer")
-		aiAnalyzer = ai.NewMockAnalyzer()
+	if aiAnalyzer != nil {
+		alertsMgr.SetAnalyzer(aiAnalyzer)
 	}
+	go alertsMgr.Run(ctx)
 
 	verifier := auth.NewVerifier(cfg.BotToken, cfg.AdminID, cfg.AuthMaxAge, cfg.DevAuthBypass)
 	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, alertsMgr, aiAnalyzer, staticFS, logger)
@@ -98,6 +106,72 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("dockyboty stopped cleanly")
+}
+
+func formatContainerAnalysis(ctx context.Context, d docker.Client, analyzer ai.Analyzer, target string) string {
+	opCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+
+	containers, err := d.ListContainers(opCtx)
+	if err != nil {
+		return fmt.Sprintf("Не удалось получить список контейнеров: <code>%s</code>", bot.EscapeHTML(err.Error()))
+	}
+
+	var matchedID string
+	for _, c := range containers {
+		if c.Name == target || c.ID == target || c.ShortID == target {
+			matchedID = c.ID
+			break
+		}
+	}
+	if matchedID == "" {
+		return fmt.Sprintf("Контейнер <code>%s</code> не найден.", bot.EscapeHTML(target))
+	}
+
+	detail, err := d.InspectContainer(opCtx, matchedID)
+	if err != nil {
+		return fmt.Sprintf("Ошибка inspect: <code>%s</code>", bot.EscapeHTML(err.Error()))
+	}
+
+	logCtx, logCancel := context.WithTimeout(opCtx, 5*time.Second)
+	linesCh, errCh := d.StreamLogs(logCtx, matchedID, ai.DefaultMaxLines, false)
+	var lines []string
+	for l := range linesCh {
+		if l.Message != "" {
+			lines = append(lines, l.Message)
+		}
+	}
+	<-errCh
+	logCancel()
+
+	diag, err := analyzer.AnalyzeLogs(opCtx, ai.LogRequest{
+		ContainerName: detail.Name,
+		Image:         detail.Image,
+		State:         detail.State,
+		Status:        detail.Status,
+		Health:        detail.Health,
+		ExitCode:      detail.ExitCode,
+		OOMKilled:     detail.OOMKilled,
+		RestartCount:  detail.RestartCount,
+		MemoryLimit:   detail.MemoryLimit,
+		Lines:         lines,
+	})
+	if err != nil {
+		return fmt.Sprintf("Ошибка AI-разбора: <code>%s</code>", bot.EscapeHTML(err.Error()))
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "🔍 <b>Разбор: %s</b>\n%s", bot.EscapeHTML(detail.Name), bot.EscapeHTML(diag.Summary))
+	if diag.RootCause != "" {
+		fmt.Fprintf(&b, "\n\n<b>Причина:</b>\n<code>%s</code>", bot.EscapeHTML(diag.RootCause))
+	}
+	if len(diag.Actions) > 0 {
+		b.WriteString("\n\n<b>Что проверить:</b>")
+		for _, step := range diag.Actions {
+			fmt.Fprintf(&b, "\n• %s", bot.EscapeHTML(step))
+		}
+	}
+	return b.String()
 }
 
 func formatStatusSummary(ctx context.Context, m metrics.Provider, d docker.Client) string {

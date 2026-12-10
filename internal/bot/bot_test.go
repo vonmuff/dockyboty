@@ -79,11 +79,40 @@ func TestBot_WhitelistAndCommands(t *testing.T) {
 		t.Fatalf("unexpected /status reply: %+v", sent)
 	}
 
+	// Admin /analyze without provider
+	b.handleUpdate(ctx, update{
+		UpdateID: 4,
+		Message: &message{
+			From: &user{ID: 42, FirstName: "Admin"},
+			Chat: chat{ID: 42},
+			Text: "/analyze api",
+		},
+	})
+	if len(sent) != 3 || !strings.Contains(sent[2]["text"].(string), "AI_API_KEY") {
+		t.Fatalf("expected AI_API_KEY hint when provider missing, got %+v", sent)
+	}
+
+	// Admin /analyze with provider
+	b.SetAnalyzeProvider(func(_ context.Context, target string) string {
+		return "<b>Разбор: " + target + "</b>"
+	})
+	b.handleUpdate(ctx, update{
+		UpdateID: 5,
+		Message: &message{
+			From: &user{ID: 42, FirstName: "Admin"},
+			Chat: chat{ID: 42},
+			Text: "/analyze dockyboty",
+		},
+	})
+	if len(sent) != 4 || !strings.Contains(sent[3]["text"].(string), "Разбор: dockyboty") {
+		t.Fatalf("unexpected /analyze reply: %+v", sent)
+	}
+
 	// SendAlert -> delivers to adminID
 	if err := b.SendAlert(ctx, "<b>RAM High</b>"); err != nil {
 		t.Fatalf("SendAlert: %v", err)
 	}
-	if len(sent) != 3 || int64(sent[2]["chat_id"].(float64)) != 42 {
-		t.Fatalf("unexpected SendAlert payload: %+v", sent[2])
+	if len(sent) != 5 || int64(sent[4]["chat_id"].(float64)) != 42 {
+		t.Fatalf("unexpected SendAlert payload: %+v", sent[4])
 	}
 }

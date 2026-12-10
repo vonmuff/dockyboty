@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"dockyboty/internal/ai"
 	"dockyboty/internal/docker"
 	"dockyboty/internal/metrics"
 )
@@ -84,6 +85,44 @@ func TestManager_DockerEvents(t *testing.T) {
 	}
 	if list[0].Key != "docker:oom:api" || list[1].Key != "docker:die:api" {
 		t.Fatalf("unexpected alert order/keys: %+v", list)
+	}
+}
+
+func TestManager_DockerEventSendsAIDiagnosis(t *testing.T) {
+	notifier := &fakeNotifier{}
+	mockDocker := docker.NewMockClient()
+	containers, err := mockDocker.ListContainers(context.Background())
+	if err != nil || len(containers) == 0 {
+		t.Fatalf("expected mock containers, err=%v", err)
+	}
+
+	m := NewManager(90, 85, 10*time.Minute, nil, 14, nil, mockDocker, notifier, nil)
+	m.SetAnalyzer(ai.NewMockAnalyzer())
+
+	ctx := context.Background()
+	m.EvaluateDockerEvent(ctx, docker.Event{
+		Action:        "die",
+		ContainerID:   containers[0].ID,
+		ContainerName: containers[0].Name,
+		ExitCode:      "137",
+	})
+
+	// Wait briefly for the async diagnosis goroutine.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		notifier.mu.Lock()
+		n := len(notifier.messages)
+		notifier.mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	notifier.mu.Lock()
+	defer notifier.mu.Unlock()
+	if len(notifier.messages) != 2 {
+		t.Fatalf("expected 2 telegram messages (crash alert + AI diagnosis), got %d: %#v", len(notifier.messages), notifier.messages)
 	}
 }
 

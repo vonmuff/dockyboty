@@ -16,16 +16,20 @@ import (
 // StatusProvider returns a formatted HTML summary for the /status bot command.
 type StatusProvider func(ctx context.Context) string
 
+// AnalyzeProvider runs AI log diagnosis for a container name or ID and returns HTML text.
+type AnalyzeProvider func(ctx context.Context, target string) string
+
 // Bot is a lightweight Telegram Bot API client using stdlib net/http.
 type Bot struct {
-	token          string
-	adminID        int64
-	webAppURL      string
-	baseURL        string
-	httpClient     *http.Client
-	pollClient     *http.Client
-	statusProvider StatusProvider
-	logger         *slog.Logger
+	token           string
+	adminID         int64
+	webAppURL       string
+	baseURL         string
+	httpClient      *http.Client
+	pollClient      *http.Client
+	statusProvider  StatusProvider
+	analyzeProvider AnalyzeProvider
+	logger          *slog.Logger
 }
 
 // New creates a Telegram Bot bound strictly to adminID.
@@ -43,6 +47,11 @@ func New(token string, adminID int64, webAppURL string, statusProvider StatusPro
 		statusProvider: statusProvider,
 		logger:         logger,
 	}
+}
+
+// SetAnalyzeProvider attaches an optional handler for the /analyze <container> command.
+func (b *Bot) SetAnalyzeProvider(p AnalyzeProvider) {
+	b.analyzeProvider = p
 }
 
 // Run starts long polling for incoming Telegram messages until ctx is canceled.
@@ -133,7 +142,7 @@ func (b *Bot) handleUpdate(ctx context.Context, upd update) {
 		return
 	}
 
-	cmd, _, _ := strings.Cut(text, " ")
+	cmd, arg, _ := strings.Cut(text, " ")
 	cmd, _, _ = strings.Cut(cmd, "@")
 
 	switch cmd {
@@ -141,9 +150,14 @@ func (b *Bot) handleUpdate(ctx context.Context, upd update) {
 		b.handleStart(ctx, upd.Message.Chat.ID)
 	case "/status":
 		b.handleStatus(ctx, upd.Message.Chat.ID)
+	case "/analyze":
+		b.handleAnalyze(ctx, upd.Message.Chat.ID, strings.TrimSpace(arg))
 	case "/help":
-		_ = b.sendMessage(ctx, upd.Message.Chat.ID,
-			"<b>DockyBoty</b>\n/start — открыть Mini App\n/status — краткая сводка сервера и Docker", nil)
+		help := "<b>DockyBoty</b>\n/start — открыть Mini App\n/status — краткая сводка сервера и Docker"
+		if b.analyzeProvider != nil {
+			help += "\n/analyze &lt;container&gt; — разбор логов контейнера"
+		}
+		_ = b.sendMessage(ctx, upd.Message.Chat.ID, help, nil)
 	}
 }
 
@@ -174,6 +188,21 @@ func (b *Bot) handleStatus(ctx context.Context, chatID int64) {
 	}
 	if err := b.sendMessage(ctx, chatID, text, nil); err != nil {
 		b.logger.Warn("failed to reply /status", "err", err)
+	}
+}
+
+func (b *Bot) handleAnalyze(ctx context.Context, chatID int64, target string) {
+	if b.analyzeProvider == nil {
+		_ = b.sendMessage(ctx, chatID, "AI-разбор логов не настроен (укажите <code>AI_API_KEY</code>).", nil)
+		return
+	}
+	if target == "" {
+		_ = b.sendMessage(ctx, chatID, "Использование: <code>/analyze &lt;имя_контейнера&gt;</code>", nil)
+		return
+	}
+	text := b.analyzeProvider(ctx, target)
+	if err := b.sendMessage(ctx, chatID, text, nil); err != nil {
+		b.logger.Warn("failed to reply /analyze", "err", err)
 	}
 }
 
