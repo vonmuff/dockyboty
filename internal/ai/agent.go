@@ -74,10 +74,11 @@ type agentChatRequest struct {
 }
 
 type agentMessage struct {
-	Role       string          `json:"role"`
-	Content    string          `json:"content,omitempty"`
-	ToolCallID string          `json:"tool_call_id,omitempty"`
-	ToolCalls  []agentToolCall `json:"tool_calls,omitempty"`
+	Role         string          `json:"role"`
+	Content      string          `json:"content,omitempty"`
+	ToolCallID   string          `json:"tool_call_id,omitempty"`
+	ToolCalls    []agentToolCall `json:"tool_calls,omitempty"`
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type agentToolSchema struct {
@@ -98,6 +99,7 @@ type agentToolCall struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type agentChatResponse struct {
@@ -171,9 +173,10 @@ func (a *OpenAIAgent) Ask(ctx context.Context, question string) (AgentAnswer, er
 		}
 
 		messages = append(messages, agentMessage{
-			Role:      "assistant",
-			Content:   msg.Content,
-			ToolCalls: msg.ToolCalls,
+			Role:         "assistant",
+			Content:      msg.Content,
+			ToolCalls:    msg.ToolCalls,
+			ExtraContent: msg.ExtraContent,
 		})
 
 		for _, tc := range msg.ToolCalls {

@@ -39,6 +39,11 @@ func TestOpenAIAgent_MultiStepToolCalling(t *testing.T) {
 										"name":      "list_containers",
 										"arguments": "{}",
 									},
+									"extra_content": map[string]any{
+										"google": map[string]any{
+											"thought_signature": "sig_test_123",
+										},
+									},
 								},
 							},
 						},
@@ -103,6 +108,9 @@ func TestOpenAIAgent_MultiStepToolCalling(t *testing.T) {
 	}
 	if len(receivedBodies) != 3 || !strings.Contains(receivedBodies[2], "mock log line") {
 		t.Fatalf("expected tool logs to be fed back to model on step 3")
+	}
+	if !strings.Contains(receivedBodies[1], "sig_test_123") {
+		t.Fatalf("expected Gemini thought_signature extra_content to be preserved on next step: %s", receivedBodies[1])
 	}
 }
 
