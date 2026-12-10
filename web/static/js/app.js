@@ -1,3 +1,4 @@
+import { apiGet } from './api.js';
 import { createSheet } from './sheet.js';
 import { createTabSwipeController } from './swipe.js';
 import { attachPullToRefresh } from './pullrefresh.js';
@@ -120,17 +121,19 @@ const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
 const indicator = document.getElementById('tab-indicator');
 
 let activeIndex = 0;
+let aiEnabled = false;
 
 const serverView = createServerView(viewEls[0], {
     onConnectionStatus: setConnectionStatus,
     onHostInfo: setHostInfo,
     haptic,
 });
-const logsView = createLogsView(viewEls[2], { haptic, toast });
+const logsView = createLogsView(viewEls[2], { sheet, haptic, toast });
 const containersView = createContainersView(viewEls[1], {
     sheet,
     haptic,
     toast,
+    isAIEnabled: () => aiEnabled,
     onListUpdated(list) {
         logsView.setContainers(list);
     },
@@ -139,6 +142,15 @@ const containersView = createContainersView(viewEls[1], {
         switchTab(2);
     },
 });
+
+apiGet('/api/ai/status')
+    .then((res) => {
+        aiEnabled = Boolean(res?.enabled);
+        logsView.setAIEnabled?.(aiEnabled);
+    })
+    .catch(() => {
+        aiEnabled = false;
+    });
 const alertsView = createAlertsView(viewEls[3], {
     onCountChange(count) {
         alertsBadge.hidden = count <= 0;

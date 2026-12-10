@@ -1,4 +1,5 @@
 import { buildWSUrl } from '../api.js';
+import { openDiagnosisSheet } from '../diagnosis.js';
 import { escapeHtml, formatShortISO } from '../format.js';
 
 const MAX_LINES = 500;
@@ -30,13 +31,18 @@ async function copyText(text) {
     ta.remove();
 }
 
-export function createLogsView(container, { haptic, toast }) {
+export function createLogsView(container, { sheet, haptic, toast }) {
     container.innerHTML = `
         <div class="logs-toolbar">
             <div class="logs-row">
                 <select class="select-input" id="logs-select" aria-label="Контейнер">
                     <option value="">Выберите контейнер…</option>
                 </select>
+                <button class="icon-btn log-act-btn" id="logs-analyze" type="button" aria-label="Разобрать логи" title="Разобрать логи" hidden>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/>
+                    </svg>
+                </button>
                 <button class="icon-btn log-act-btn" id="logs-pause" type="button" aria-label="Пауза" title="Пауза">
                     <svg class="pause-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
@@ -79,6 +85,7 @@ export function createLogsView(container, { haptic, toast }) {
     `;
 
     const selectEl = container.querySelector('#logs-select');
+    const analyzeBtn = container.querySelector('#logs-analyze');
     const pauseBtn = container.querySelector('#logs-pause');
     const copyBtn = container.querySelector('#logs-copy');
     const clearBtn = container.querySelector('#logs-clear');
@@ -273,9 +280,29 @@ export function createLogsView(container, { haptic, toast }) {
         renderAll();
     });
 
+    analyzeBtn.addEventListener('click', () => {
+        if (!selectedId) {
+            toast?.('Выберите контейнер');
+            return;
+        }
+        const opt = selectEl.selectedOptions?.[0];
+        const name = opt ? opt.textContent.replace(/\s*\([^)]*\)\s*$/, '').trim() : selectedId;
+        const lines = buffer.slice(-100).map((l) => l.message);
+        openDiagnosisSheet({
+            sheet,
+            haptic,
+            containerId: selectedId,
+            containerName: name,
+            lines,
+        });
+    });
+
     searchEl.addEventListener('input', renderAll);
 
     return {
+        setAIEnabled(enabled) {
+            analyzeBtn.hidden = !enabled;
+        },
         setContainers(list) {
             const prev = selectedId || selectEl.value;
             selectEl.innerHTML = `<option value="">Выберите контейнер...</option>` + list.map((c) => (

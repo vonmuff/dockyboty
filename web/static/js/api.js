@@ -2,14 +2,19 @@ function getInitData() {
     return window.Telegram?.WebApp?.initData || '';
 }
 
-async function request(method, path) {
+async function request(method, path, body) {
     const headers = {};
     const initData = getInitData();
     if (initData) {
         headers['X-Telegram-Init-Data'] = initData;
     }
+    const opts = { method, headers };
+    if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+    }
 
-    const resp = await fetch(path, { method, headers });
+    const resp = await fetch(path, opts);
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
         throw new Error(data.error || `HTTP ${resp.status}`);
@@ -21,8 +26,8 @@ export function apiGet(path) {
     return request('GET', path);
 }
 
-export function apiPost(path) {
-    return request('POST', path);
+export function apiPost(path, body) {
+    return request('POST', path, body);
 }
 
 export function buildWSUrl(path) {

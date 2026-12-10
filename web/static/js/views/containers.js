@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '../api.js';
+import { openDiagnosisSheet } from '../diagnosis.js';
 import { escapeHtml, formatBytes } from '../format.js';
 
 function formatImageName(image) {
@@ -21,7 +22,7 @@ function parseHealthFromStatus(status) {
     };
 }
 
-export function createContainersView(container, { sheet, haptic, toast, onOpenLogs, onListUpdated }) {
+export function createContainersView(container, { sheet, haptic, toast, isAIEnabled, onOpenLogs, onListUpdated }) {
     container.innerHTML = `
         <div class="filter-row" id="cnt-filters">
             <button class="chip-btn active" data-filter="all" type="button">Все <span class="mono" id="cnt-all">0</span></button>
@@ -196,6 +197,12 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
                <div class="detail-row"><span class="detail-key">RAM</span><span class="detail-val tabular">${escapeHtml(formatBytes(st.mem_usage))}${st.mem_percent > 0 ? ` (${st.mem_percent.toFixed(1)}%)` : ''}</span></div>`
             : '';
 
+        const aiEnabled = Boolean(isAIEnabled?.());
+        const logsActionHtml = aiEnabled
+            ? `<button class="btn primary" id="act-logs" type="button">Live-логи</button>
+               <button class="btn" id="act-analyze" type="button">Разобрать</button>`
+            : `<button class="btn primary full" id="act-logs" type="button">Открыть live-логи</button>`;
+
         let stopArmed = false;
 
         sheet.open({
@@ -213,7 +220,7 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
                     <div class="detail-row"><span class="detail-key">Compose</span><span class="detail-val">${escapeHtml(compose)}</span></div>
                 </div>
                 <div class="sheet-actions">
-                    <button class="btn primary full" id="act-logs" type="button">Открыть live-логи</button>
+                    ${logsActionHtml}
                     ${isRunning
                         ? `<button class="btn warning" id="act-restart" type="button">Restart</button>
                            <button class="btn danger" id="act-stop" type="button">Stop</button>`
@@ -226,6 +233,15 @@ export function createContainersView(container, { sheet, haptic, toast, onOpenLo
                     haptic('light');
                     sheet.close();
                     onOpenLogs?.(detail.id);
+                });
+
+                body.querySelector('#act-analyze')?.addEventListener('click', () => {
+                    openDiagnosisSheet({
+                        sheet,
+                        haptic,
+                        containerId: detail.id,
+                        containerName: detail.name,
+                    });
                 });
 
                 async function runAction(action, btn) {
