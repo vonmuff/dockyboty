@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"dockyboty/internal/ai"
@@ -30,6 +31,8 @@ type Server struct {
 	agent          ai.Agent
 	staticFS       fs.FS
 	etag           string
+	assetVer       string
+	indexHTML      []byte
 	wsPingInterval time.Duration
 	wsPingTimeout  time.Duration
 	statsCache     *containerStatsCache
@@ -50,6 +53,7 @@ func New(
 		logger = slog.Default()
 	}
 
+	etag, assetVer := computeStaticETag(staticFS)
 	s := &Server{
 		logger:         logger,
 		verifier:       verifier,
@@ -58,7 +62,9 @@ func New(
 		alerts:         alertsProvider,
 		ai:             aiAnalyzer,
 		staticFS:       staticFS,
-		etag:           computeStaticETag(staticFS),
+		etag:           etag,
+		assetVer:       assetVer,
+		indexHTML:      buildVersionedIndex(staticFS, assetVer),
 		wsPingInterval: 25 * time.Second,
 		wsPingTimeout:  10 * time.Second,
 		statsCache:     newContainerStatsCache(5 * time.Second),
@@ -81,12 +87,16 @@ func New(
 
 	if staticFS != nil {
 		fileServer := http.FileServerFS(staticFS)
+		if s.assetVer != "" {
+			prefix := "/v/" + s.assetVer + "/"
+			mux.Handle(prefix, http.StripPrefix(prefix, s.immutableStaticMiddleware(fileServer)))
+		}
 		mux.Handle("/", s.staticCacheMiddleware(fileServer))
 	}
 
 	s.httpServer = &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           gzipMiddleware(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -141,10 +151,9 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) staticCacheMiddleware(next http.Handler) http.Handler {
+func (s *Server) immutableStaticMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Prevent stale ES modules / CSS inside Telegram WebView while still allowing 304 validation.
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		if s.etag != "" {
 			w.Header().Set("ETag", s.etag)
 			if r.Header.Get("If-None-Match") == s.etag {
@@ -156,9 +165,46 @@ func (s *Server) staticCacheMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func computeStaticETag(staticFS fs.FS) string {
+func (s *Server) staticCacheMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Prevent stale HTML / unversioned files inside Telegram WebView while allowing 304 validation.
+		w.Header().Set("Cache-Control", "no-cache")
+		if s.etag != "" {
+			w.Header().Set("ETag", s.etag)
+			if r.Header.Get("If-None-Match") == s.etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		if len(s.indexHTML) > 0 && (r.URL.Path == "/" || r.URL.Path == "/index.html") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(s.indexHTML)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func buildVersionedIndex(staticFS fs.FS, assetVer string) []byte {
+	if staticFS == nil || assetVer == "" {
+		return nil
+	}
+	raw, err := fs.ReadFile(staticFS, "index.html")
+	if err != nil {
+		return nil
+	}
+	prefix := "/v/" + assetVer + "/"
+	replacer := strings.NewReplacer(
+		`href="/css/`, `href="`+prefix+`css/`,
+		`src="/js/`, `src="`+prefix+`js/`,
+		`href="/js/`, `href="`+prefix+`js/`,
+	)
+	return []byte(replacer.Replace(string(raw)))
+}
+
+func computeStaticETag(staticFS fs.FS) (string, string) {
 	if staticFS == nil {
-		return ""
+		return "", ""
 	}
 	h := sha256.New()
 	_ = fs.WalkDir(staticFS, ".", func(path string, d fs.DirEntry, err error) error {
@@ -173,7 +219,8 @@ func computeStaticETag(staticFS fs.FS) string {
 		h.Write(data)
 		return nil
 	})
-	return `"` + hex.EncodeToString(h.Sum(nil))[:16] + `"`
+	ver := hex.EncodeToString(h.Sum(nil))[:16]
+	return `"` + ver + `"`, ver
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
