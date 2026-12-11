@@ -581,3 +581,124 @@ func shortID(id string) string {
 	}
 	return id
 }
+
+// DiskUsage fetches Docker storage usage from GET /system/df.
+func (c *UnixClient) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/system/df", nil)
+	if err != nil {
+		return DiskUsage{}, err
+	}
+	resp, err := c.apiClient.Do(req)
+	if err != nil {
+		return DiskUsage{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return DiskUsage{}, readDockerError(resp)
+	}
+
+	var raw struct {
+		Images []struct {
+			Size       int64 `json:"Size"`
+			SharedSize int64 `json:"SharedSize"`
+			Containers int64 `json:"Containers"`
+		} `json:"Images"`
+		Containers []struct {
+			SizeRw int64 `json:"SizeRw"`
+		} `json:"Containers"`
+		Volumes []struct {
+			UsageData *struct {
+				Size int64 `json:"Size"`
+			} `json:"UsageData"`
+		} `json:"Volumes"`
+		BuildCache []struct {
+			Size int64 `json:"Size"`
+		} `json:"BuildCache"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&raw); err != nil {
+		return DiskUsage{}, fmt.Errorf("decode docker df: %w", err)
+	}
+
+	var out DiskUsage
+	out.ImagesCount = len(raw.Images)
+	for _, img := range raw.Images {
+		if img.Size > 0 {
+			out.ImagesSize += img.Size
+		}
+		if img.Containers == 0 {
+			out.UnusedImagesCount++
+			reclaim := img.Size - img.SharedSize
+			if reclaim < 0 {
+				reclaim = img.Size
+			}
+			if reclaim > 0 {
+				out.ImagesReclaimable += reclaim
+			}
+		}
+	}
+	for _, cnt := range raw.Containers {
+		if cnt.SizeRw > 0 {
+			out.ContainersSize += cnt.SizeRw
+		}
+	}
+	for _, vol := range raw.Volumes {
+		if vol.UsageData != nil && vol.UsageData.Size > 0 {
+			out.VolumesSize += vol.UsageData.Size
+		}
+	}
+	for _, bc := range raw.BuildCache {
+		if bc.Size > 0 {
+			out.BuildCacheSize += bc.Size
+		}
+	}
+	return out, nil
+}
+
+// PruneImages removes all unused Docker images (not referenced by any container).
+func (c *UnixClient) PruneImages(ctx context.Context) (PruneResult, error) {
+	filters := url.QueryEscape(`{"dangling":["false"]}`)
+	endpoint := c.baseURL + "/images/prune?filters=" + filters
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+	if err != nil {
+		return PruneResult{}, err
+	}
+	resp, err := c.apiClient.Do(req)
+	if err != nil {
+		return PruneResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return PruneResult{}, readDockerError(resp)
+	}
+
+	var raw struct {
+		ImagesDeleted []struct {
+			Untagged string `json:"Untagged"`
+			Deleted  string `json:"Deleted"`
+		} `json:"ImagesDeleted"`
+		SpaceReclaimed uint64 `json:"SpaceReclaimed"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2*1024*1024)).Decode(&raw); err != nil {
+		return PruneResult{}, fmt.Errorf("decode prune images: %w", err)
+	}
+
+	deleted := 0
+	for _, item := range raw.ImagesDeleted {
+		if item.Untagged != "" {
+			deleted++
+		}
+	}
+	if deleted == 0 {
+		for _, item := range raw.ImagesDeleted {
+			if item.Deleted != "" {
+				deleted++
+			}
+		}
+	}
+	return PruneResult{
+		DeletedCount:   deleted,
+		SpaceReclaimed: raw.SpaceReclaimed,
+	}, nil
+}

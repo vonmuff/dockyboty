@@ -10,9 +10,11 @@ import (
 
 // MockClient is an in-memory Docker Client for local UI development and testing without Docker.
 type MockClient struct {
-	mu          sync.Mutex
-	containers  map[string]*ContainerDetail
-	subscribers map[chan Event]struct{}
+	mu               sync.Mutex
+	containers       map[string]*ContainerDetail
+	subscribers      map[chan Event]struct{}
+	unusedImages     int
+	unusedImageBytes int64
 }
 
 // NewMockClient creates a MockClient pre-populated with realistic sample containers.
@@ -89,8 +91,10 @@ func NewMockClient() *MockClient {
 	}
 
 	m := &MockClient{
-		containers:  make(map[string]*ContainerDetail, len(items)),
-		subscribers: make(map[chan Event]struct{}),
+		containers:       make(map[string]*ContainerDetail, len(items)),
+		subscribers:      make(map[chan Event]struct{}),
+		unusedImages:     3,
+		unusedImageBytes: 284 * 1024 * 1024,
 	}
 	for _, it := range items {
 		it.Container.ComposeProject = it.ComposeProject
@@ -337,4 +341,32 @@ func (m *MockClient) WatchEvents(ctx context.Context) (<-chan Event, <-chan erro
 	}()
 
 	return ch, errCh
+}
+
+func (m *MockClient) DiskUsage(_ context.Context) (DiskUsage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	activeImages := len(m.containers)
+	activeBytes := int64(420 * 1024 * 1024)
+	return DiskUsage{
+		ImagesSize:        activeBytes + m.unusedImageBytes,
+		ImagesReclaimable: m.unusedImageBytes,
+		ImagesCount:       activeImages + m.unusedImages,
+		UnusedImagesCount: m.unusedImages,
+		ContainersSize:    38 * 1024 * 1024,
+		VolumesSize:       165 * 1024 * 1024,
+		BuildCacheSize:    92 * 1024 * 1024,
+	}, nil
+}
+
+func (m *MockClient) PruneImages(_ context.Context) (PruneResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	res := PruneResult{
+		DeletedCount:   m.unusedImages,
+		SpaceReclaimed: uint64(m.unusedImageBytes),
+	}
+	m.unusedImages = 0
+	m.unusedImageBytes = 0
+	return res, nil
 }

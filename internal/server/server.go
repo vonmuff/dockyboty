@@ -80,6 +80,8 @@ func New(
 	mux.Handle("GET /api/containers/{id}", verifier.Middleware(http.HandlerFunc(s.handleInspectContainer)))
 	mux.Handle("POST /api/containers/{id}/analyze", verifier.Middleware(http.HandlerFunc(s.handleAnalyzeContainer)))
 	mux.Handle("POST /api/containers/{id}/{action}", verifier.Middleware(http.HandlerFunc(s.handleContainerAction)))
+	mux.Handle("GET /api/docker/df", verifier.Middleware(http.HandlerFunc(s.handleDockerDiskUsage)))
+	mux.Handle("POST /api/docker/prune/images", verifier.Middleware(http.HandlerFunc(s.handleDockerPruneImages)))
 	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))
 	mux.Handle("GET /api/alerts", verifier.Middleware(http.HandlerFunc(s.handleAlerts)))
 	mux.Handle("GET /api/ai/status", verifier.Middleware(http.HandlerFunc(s.handleAIStatus)))

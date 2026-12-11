@@ -126,6 +126,8 @@ let aiEnabled = false;
 let agentEnabled = false;
 
 const serverView = createServerView(viewEls[0], {
+    sheet,
+    toast,
     onConnectionStatus: setConnectionStatus,
     onHostInfo: setHostInfo,
     haptic,

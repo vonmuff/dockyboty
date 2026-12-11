@@ -64,6 +64,23 @@ type ContainerStats struct {
 	MemPercent float64 `json:"mem_percent"`
 }
 
+// DiskUsage summarizes Docker storage consumption from GET /system/df.
+type DiskUsage struct {
+	ImagesSize        int64 `json:"images_size"`
+	ImagesReclaimable int64 `json:"images_reclaimable"`
+	ImagesCount       int   `json:"images_count"`
+	UnusedImagesCount int   `json:"unused_images_count"`
+	ContainersSize    int64 `json:"containers_size"`
+	VolumesSize       int64 `json:"volumes_size"`
+	BuildCacheSize    int64 `json:"build_cache_size"`
+}
+
+// PruneResult reports how many images and bytes were freed by image pruning.
+type PruneResult struct {
+	DeletedCount   int    `json:"deleted_count"`
+	SpaceReclaimed uint64 `json:"space_reclaimed"`
+}
+
 // Client abstracts Docker Engine API operations for both live Unix socket and mock modes.
 type Client interface {
 	ListContainers(ctx context.Context) ([]Container, error)
@@ -74,4 +91,6 @@ type Client interface {
 	RestartContainer(ctx context.Context, id string) error
 	StreamLogs(ctx context.Context, id string, tail int, follow bool) (<-chan LogLine, <-chan error)
 	WatchEvents(ctx context.Context) (<-chan Event, <-chan error)
+	DiskUsage(ctx context.Context) (DiskUsage, error)
+	PruneImages(ctx context.Context) (PruneResult, error)
 }

@@ -644,6 +644,26 @@ html.theme-transitioning *::after {
     white-space: nowrap;
 }
 
+.metric-action-row {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: opacity 0.15s ease;
+}
+
+.metric-action-row:active {
+    opacity: 0.65;
+}
+
+.metric-chevron {
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
 .c-accent { color: var(--accent); }
 .c-blue { color: var(--blue); }
 .c-purple { color: var(--purple); }

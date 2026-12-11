@@ -1,8 +1,8 @@
-import { apiGet, createReconnectingWS } from '../api.js';
+import { apiGet, apiPost, createReconnectingWS } from '../api.js';
 import { LiveChart } from '../chart.js';
-import { formatBytes, formatRate, formatTime, formatUptime } from '../format.js';
+import { escapeHtml, formatBytes, formatRate, formatTime, formatUptime } from '../format.js';
 
-export function createServerView(container, { onConnectionStatus, onHostInfo, haptic }) {
+export function createServerView(container, { sheet, toast, onConnectionStatus, onHostInfo, haptic }) {
     container.innerHTML = `
         <div class="range-bar" id="srv-range-bar" role="tablist" aria-label="Интервал графиков">
             <button class="range-btn active" data-range="live" type="button" role="tab" aria-selected="true">Live</button>
@@ -100,6 +100,10 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
                     <span class="metric-row-left">Free</span>
                     <span class="metric-row-val c-muted" id="srv-disk-free">—</span>
                 </div>
+                <button class="metric-row metric-action-row" id="srv-docker-storage" type="button">
+                    <span class="metric-row-left">Docker-хранилище</span>
+                    <span class="metric-row-val c-muted metric-chevron">Очистка ›</span>
+                </button>
             </div>
         </article>
     `;
@@ -127,6 +131,120 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     };
 
     const rangeBarEl = container.querySelector('#srv-range-bar');
+    const dockerStorageBtn = container.querySelector('#srv-docker-storage');
+
+    function openDockerStorageSheet() {
+        if (!sheet) return;
+        haptic?.('light');
+
+        const renderBody = (rootEl, df) => {
+            const unused = df.unused_images_count || 0;
+            const reclaimable = df.images_reclaimable || 0;
+            let pruneArmed = false;
+
+            rootEl.innerHTML = `
+                <div class="detail-list">
+                    <div class="detail-row">
+                        <span class="detail-key">Образы</span>
+                        <span class="detail-val tabular">${escapeHtml(formatBytes(df.images_size || 0))} · ${df.images_count || 0} шт.</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-key">Старые образы</span>
+                        <span class="detail-val tabular${unused > 0 ? ' c-warn' : ' c-muted'}">${escapeHtml(formatBytes(reclaimable))} · ${unused} шт.</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-key">Контейнеры</span>
+                        <span class="detail-val tabular">${escapeHtml(formatBytes(df.containers_size || 0))}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-key">Тома (Volumes)</span>
+                        <span class="detail-val tabular">${escapeHtml(formatBytes(df.volumes_size || 0))}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-key">Build Cache</span>
+                        <span class="detail-val tabular">${escapeHtml(formatBytes(df.build_cache_size || 0))}</span>
+                    </div>
+                </div>
+                <div class="sheet-actions">
+                    <button class="btn ${unused > 0 ? 'warning' : ''} full" id="act-prune-images" type="button" ${unused === 0 ? 'disabled' : ''}>
+                        ${unused > 0 ? `Очистить старые образы (${escapeHtml(formatBytes(reclaimable))})` : 'Неиспользуемых образов нет'}
+                    </button>
+                </div>
+            `;
+
+            const pruneBtn = rootEl.querySelector('#act-prune-images');
+            pruneBtn?.addEventListener('click', async () => {
+                if (!pruneArmed) {
+                    pruneArmed = true;
+                    haptic?.('warning');
+                    pruneBtn.textContent = 'Точно удалить старые образы?';
+                    pruneBtn.classList.remove('warning');
+                    pruneBtn.classList.add('danger');
+                    return;
+                }
+                pruneBtn.disabled = true;
+                pruneBtn.textContent = 'Очищаю…';
+                try {
+                    const res = await apiPost('/api/docker/prune/images');
+                    const r = res?.result || {};
+                    haptic?.('success');
+                    toast?.(`Освобождено ${formatBytes(r.space_reclaimed || 0)} (${r.deleted_count || 0} обр.)`);
+                    await loadDf(rootEl);
+                } catch (err) {
+                    haptic?.('error');
+                    toast?.(`Ошибка: ${err.message}`);
+                    pruneArmed = false;
+                    pruneBtn.disabled = false;
+                    pruneBtn.classList.remove('danger');
+                    pruneBtn.classList.add('warning');
+                    pruneBtn.textContent = 'Повторить очистку';
+                }
+            });
+        };
+
+        const loadDf = async (rootEl) => {
+            try {
+                const res = await apiGet('/api/docker/df');
+                if (!rootEl.isConnected) return;
+                renderBody(rootEl, res?.disk_usage || {});
+            } catch (err) {
+                if (!rootEl.isConnected) return;
+                rootEl.innerHTML = `
+                    <div class="group-section">
+                        <div class="group-row diag-summary-row">
+                            <span class="status-dot error"></span>
+                            <div class="diag-summary-body">
+                                <div class="diag-summary-text">Не удалось получить данные Docker</div>
+                                <div class="diag-meta">${escapeHtml(err.message)}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        };
+
+        sheet.open({
+            title: 'Хранилище Docker',
+            html: `
+                <div id="docker-df-root">
+                    <div class="group-section">
+                        <div class="group-row diag-loading">
+                            <span class="diag-spinner" aria-hidden="true"></span>
+                            <div class="diag-loading-text">
+                                <div class="diag-summary-text">Считаю объём образов и томов…</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            onMount(body) {
+                const rootEl = body.querySelector('#docker-df-root');
+                if (rootEl) loadDf(rootEl);
+            },
+        });
+    }
+
+    dockerStorageBtn?.addEventListener('click', openDockerStorageSheet);
 
     let liveHistory = [];
     let rangeHistory = [];

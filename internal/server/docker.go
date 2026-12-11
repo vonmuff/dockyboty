@@ -205,6 +205,33 @@ func (s *Server) handleContainerAction(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleDockerDiskUsage(w http.ResponseWriter, r *http.Request) {
+	if s.docker == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "docker client unavailable"})
+		return
+	}
+	df, err := s.docker.DiskUsage(r.Context())
+	if err != nil {
+		writeDockerErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"disk_usage": df})
+}
+
+func (s *Server) handleDockerPruneImages(w http.ResponseWriter, r *http.Request) {
+	if s.docker == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "docker client unavailable"})
+		return
+	}
+	res, err := s.docker.PruneImages(r.Context())
+	if err != nil {
+		writeDockerErr(w, err)
+		return
+	}
+	s.logger.Info("docker unused images pruned", "deleted", res.DeletedCount, "reclaimed_bytes", res.SpaceReclaimed)
+	writeJSON(w, http.StatusOK, map[string]any{"result": res})
+}
+
 func writeDockerErr(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
