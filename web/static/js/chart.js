@@ -7,6 +7,7 @@ export class LiveChart {
         colorVar = '--accent',
         secondaryColorVar = null,
         maxVal = 100,
+        minScale = 1,
         autoScale = false,
         windowSize = 48,
         tickDurationMs = 1950,
@@ -20,6 +21,7 @@ export class LiveChart {
         this.colorVar = colorVar;
         this.secondaryColorVar = secondaryColorVar;
         this.maxVal = maxVal;
+        this.minScale = minScale;
         this.autoScale = autoScale;
         this.windowSize = windowSize;
         this.tickDurationMs = tickDurationMs;
@@ -236,12 +238,12 @@ export class LiveChart {
 
     computeMax(a, b) {
         if (!this.autoScale) return this.maxVal;
-        let peak = 1;
+        let peak = 0;
         for (const v of a) if (v > peak) peak = v;
         if (b) {
             for (const v of b) if (v > peak) peak = v;
         }
-        return peak * 1.12;
+        return Math.max(this.minScale, peak * 1.12);
     }
 
     draw() {
