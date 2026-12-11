@@ -103,20 +103,69 @@ export class LiveChart {
         window.addEventListener('mouseup', endMouseScrub);
         window.addEventListener('blur', endMouseScrub);
 
-        // Mobile touch scrub
+        // Mobile touch: require a short long-press (~280ms without dragging) so normal swipes & scroll never get hijacked
+        const LONG_PRESS_MS = 280;
+        const MOVE_CANCEL_PX = 8;
+        let touchTimer = null;
+        let touchScrubbing = false;
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        const cancelTouchTimer = () => {
+            if (touchTimer !== null) {
+                clearTimeout(touchTimer);
+                touchTimer = null;
+            }
+        };
+
+        const endTouchScrub = () => {
+            cancelTouchTimer();
+            touchScrubbing = false;
+            clearScrub();
+        };
+
         this.canvas.addEventListener('touchstart', (e) => {
-            if (e.touches.length !== 1) return;
-            updateFromClientX(e.touches[0].clientX, true);
+            if (e.touches.length !== 1) {
+                endTouchScrub();
+                return;
+            }
+            const t = e.touches[0];
+            touchStartX = t.clientX;
+            touchStartY = t.clientY;
+            touchScrubbing = false;
+            cancelTouchTimer();
+
+            touchTimer = setTimeout(() => {
+                touchTimer = null;
+                touchScrubbing = true;
+                this.haptic?.('light');
+                updateFromClientX(touchStartX, true);
+            }, LONG_PRESS_MS);
         }, { passive: true });
 
         this.canvas.addEventListener('touchmove', (e) => {
-            if (e.touches.length !== 1 || this.scrubWinIdx === null) return;
+            if (e.touches.length !== 1) {
+                endTouchScrub();
+                return;
+            }
+            const t = e.touches[0];
+            if (!touchScrubbing) {
+                if (touchTimer !== null) {
+                    const dx = t.clientX - touchStartX;
+                    const dy = t.clientY - touchStartY;
+                    if (dx * dx + dy * dy > MOVE_CANCEL_PX * MOVE_CANCEL_PX) {
+                        cancelTouchTimer();
+                    }
+                }
+                return;
+            }
             if (e.cancelable) e.preventDefault();
-            updateFromClientX(e.touches[0].clientX, true);
+            e.stopPropagation();
+            updateFromClientX(t.clientX, true);
         }, { passive: false });
 
-        this.canvas.addEventListener('touchend', clearScrub, { passive: true });
-        this.canvas.addEventListener('touchcancel', clearScrub, { passive: true });
+        this.canvas.addEventListener('touchend', endTouchScrub, { passive: true });
+        this.canvas.addEventListener('touchcancel', endTouchScrub, { passive: true });
     }
 
     setData(seriesA, seriesB = [], { animate = false } = {}) {
