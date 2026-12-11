@@ -115,3 +115,26 @@ func TestServer_WSKeepalivePingSucceeds(t *testing.T) {
 		t.Fatalf("expected tick after keepalive, got %+v", tickMsg)
 	}
 }
+
+func TestServer_MetricsRangeQuery(t *testing.T) {
+	collector := metrics.NewCollector("/proc", "/", time.Second, 8)
+	base := time.Unix(1700000000, 0).Truncate(time.Minute)
+	for m := 0; m < 90; m++ {
+		collector.RecordSnapshot(metrics.Snapshot{
+			Timestamp:  base.Add(time.Duration(m) * time.Minute).UnixMilli(),
+			CPUPercent: 25,
+		})
+	}
+
+	verifier := auth.NewVerifier("", 1, time.Hour, true)
+	srv := New(":0", verifier, collector, nil, nil, nil, nil, nil)
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/metrics?range=1h", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"range":"1h"`) {
+		t.Fatalf("expected range=1h in response: %s", rec.Body.String())
+	}
+}

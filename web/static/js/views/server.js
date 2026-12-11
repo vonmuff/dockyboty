@@ -1,9 +1,16 @@
-import { createReconnectingWS } from '../api.js';
+import { apiGet, createReconnectingWS } from '../api.js';
 import { LiveChart } from '../chart.js';
 import { formatBytes, formatRate, formatTime, formatUptime } from '../format.js';
 
 export function createServerView(container, { onConnectionStatus, onHostInfo, haptic }) {
     container.innerHTML = `
+        <div class="range-bar" id="srv-range-bar" role="tablist" aria-label="Интервал графиков">
+            <button class="range-btn active" data-range="live" type="button" role="tab" aria-selected="true">Live</button>
+            <button class="range-btn" data-range="1h" type="button" role="tab" aria-selected="false">1ч</button>
+            <button class="range-btn" data-range="12h" type="button" role="tab" aria-selected="false">12ч</button>
+            <button class="range-btn" data-range="24h" type="button" role="tab" aria-selected="false">24ч</button>
+        </div>
+
         <article class="card metric-card">
             <div class="metric-head">
                 <span class="metric-head-title">CPU</span>
@@ -119,11 +126,19 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
         scrubNet: container.querySelector('#scrub-net'),
     };
 
-    let history = [];
+    const rangeBarEl = container.querySelector('#srv-range-bar');
+
+    let liveHistory = [];
+    let rangeHistory = [];
+    let currentRange = 'live';
     const maxHistory = 180;
     let active = true;
     let revealed = false;
     const cards = Array.from(container.querySelectorAll('.metric-card'));
+
+    function activeHistory() {
+        return currentRange === 'live' ? liveHistory : rangeHistory;
+    }
 
     function revealCharts() {
         if (revealed) return;
@@ -144,9 +159,10 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     }
 
     function sampleAtOffset(offsetFromEnd) {
-        if (offsetFromEnd === null || offsetFromEnd < 0 || history.length === 0) return null;
-        const idx = history.length - 1 - offsetFromEnd;
-        return idx >= 0 && idx < history.length ? history[idx] : null;
+        const src = activeHistory();
+        if (offsetFromEnd === null || offsetFromEnd < 0 || src.length === 0) return null;
+        const idx = src.length - 1 - offsetFromEnd;
+        return idx >= 0 && idx < src.length ? src[idx] : null;
     }
 
     function setScrubPill(slotEl, pillEl, text) {
@@ -236,28 +252,72 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
 
     function redrawCharts(animate = false) {
         if (!isVisible()) return;
-        cpuChart.setData(history.map((s) => s.cpu_percent), [], { animate });
-        ramChart.setData(history.map((s) => s.mem_percent), [], { animate });
+        const src = activeHistory();
+        const isLive = currentRange === 'live';
+        const winSize = isLive ? 48 : Math.max(12, Math.min(72, src.length || 12));
+        cpuChart.windowSize = winSize;
+        ramChart.windowSize = winSize;
+        netChart.windowSize = winSize;
+
+        const doAnim = animate && isLive;
+        cpuChart.setData(src.map((s) => s.cpu_percent), [], { animate: doAnim });
+        ramChart.setData(src.map((s) => s.mem_percent), [], { animate: doAnim });
         netChart.setData(
-            history.map((s) => s.net_rx_bytes_sec),
-            history.map((s) => s.net_tx_bytes_sec),
-            { animate }
+            src.map((s) => s.net_rx_bytes_sec),
+            src.map((s) => s.net_tx_bytes_sec),
+            { animate: doAnim }
         );
     }
+
+    async function loadRange(rangeKey) {
+        try {
+            const res = await apiGet(`/api/metrics?range=${encodeURIComponent(rangeKey)}`);
+            if (currentRange !== rangeKey) return;
+            rangeHistory = Array.isArray(res.history) ? res.history : [];
+            redrawCharts(false);
+        } catch {
+            // keep existing chart data on transient error
+        }
+    }
+
+    rangeBarEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.range-btn');
+        if (!btn) return;
+        const nextRange = btn.dataset.range;
+        if (!nextRange || nextRange === currentRange) return;
+        haptic?.('selection');
+        currentRange = nextRange;
+        rangeBarEl.querySelectorAll('.range-btn').forEach((b) => {
+            const isAct = b === btn;
+            b.classList.toggle('active', isAct);
+            b.setAttribute('aria-selected', String(isAct));
+        });
+        if (currentRange === 'live') {
+            redrawCharts(false);
+        } else {
+            loadRange(currentRange);
+        }
+    });
 
     const ws = createReconnectingWS('/ws/metrics', {
         onStatus: onConnectionStatus,
         onMessage(msg) {
             if (msg.type === 'init') {
-                history = Array.isArray(msg.history) ? msg.history.slice(-maxHistory) : [];
-                renderSnapshot(msg.current || history[history.length - 1]);
-                redrawCharts(false);
+                liveHistory = Array.isArray(msg.history) ? msg.history.slice(-maxHistory) : [];
+                renderSnapshot(msg.current || liveHistory[liveHistory.length - 1]);
+                if (currentRange === 'live') {
+                    redrawCharts(false);
+                } else {
+                    loadRange(currentRange);
+                }
                 revealCharts();
             } else if (msg.type === 'tick' && msg.snapshot) {
-                history.push(msg.snapshot);
-                if (history.length > maxHistory) history.shift();
+                liveHistory.push(msg.snapshot);
+                if (liveHistory.length > maxHistory) liveHistory.shift();
                 renderSnapshot(msg.snapshot);
-                redrawCharts(true);
+                if (currentRange === 'live') {
+                    redrawCharts(true);
+                }
                 revealCharts();
             }
         },
@@ -284,7 +344,7 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
             }
         },
         redraw: () => redrawCharts(false),
-        refresh: () => redrawCharts(false),
+        refresh: () => (currentRange === 'live' ? redrawCharts(false) : loadRange(currentRange)),
         destroy() {
             stopCharts();
             ws.close();

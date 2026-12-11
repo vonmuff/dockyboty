@@ -467,6 +467,37 @@ html.theme-transitioning *::after {
 .progress-fill.crit { background: var(--danger); }
 
 /* Charts & Metric Widgets */
+.range-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding: 3px;
+    margin-bottom: 12px;
+    background: var(--bg-card);
+    border-radius: 12px;
+}
+
+.range-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 4px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+
+.range-btn:active {
+    transform: scale(0.96);
+}
+
+.range-btn.active {
+    background: var(--surface-chip-hover);
+    color: var(--text-primary);
+}
+
 .metric-card {
     margin-bottom: 12px;
     padding: 14px 16px 4px;

@@ -51,6 +51,7 @@ type Snapshot struct {
 type Provider interface {
 	Latest() (Snapshot, bool)
 	History() []Snapshot
+	HistoryRange(rangeKey string) []Snapshot
 	Subscribe() (<-chan Snapshot, func())
 }
 
@@ -67,6 +68,43 @@ type netSample struct {
 	valid bool
 }
 
+const minuteHistoryCap = 24 * 60 // 1440 1-minute buckets = 24h in memory
+
+type minuteBucket struct {
+	minuteKey  int64
+	count      int
+	cpuSum     float64
+	memPctSum  float64
+	memUsedSum float64
+	rxSum      float64
+	txSum      float64
+	last       Snapshot
+}
+
+func (b *minuteBucket) add(s Snapshot) {
+	b.count++
+	b.cpuSum += s.CPUPercent
+	b.memPctSum += s.MemPercent
+	b.memUsedSum += float64(s.MemUsed)
+	b.rxSum += s.NetRxBytesSec
+	b.txSum += s.NetTxBytesSec
+	b.last = s
+}
+
+func (b *minuteBucket) toSnapshot() Snapshot {
+	if b.count <= 0 {
+		return b.last
+	}
+	n := float64(b.count)
+	out := b.last
+	out.CPUPercent = round1(b.cpuSum / n)
+	out.MemPercent = round1(b.memPctSum / n)
+	out.MemUsed = uint64(b.memUsedSum / n)
+	out.NetRxBytesSec = round1(b.rxSum / n)
+	out.NetTxBytesSec = round1(b.txSum / n)
+	return out
+}
+
 // Collector periodically reads host /proc and Statfs metrics into an in-memory ring buffer.
 type Collector struct {
 	hostProc string
@@ -78,6 +116,10 @@ type Collector struct {
 	ring        []Snapshot
 	ringPos     int
 	ringFull    bool
+	minuteRing  []Snapshot
+	minutePos   int
+	minuteFull  bool
+	curBucket   minuteBucket
 	latest      Snapshot
 	hasLatest   bool
 	subscribers map[chan Snapshot]struct{}
@@ -108,6 +150,7 @@ func NewCollector(hostProc, hostRoot string, interval time.Duration, historyCap 
 		interval:    interval,
 		hostname:    hostname,
 		ring:        make([]Snapshot, historyCap),
+		minuteRing:  make([]Snapshot, minuteHistoryCap),
 		subscribers: make(map[chan Snapshot]struct{}),
 	}
 }
@@ -158,6 +201,105 @@ func (c *Collector) History() []Snapshot {
 	copy(out, c.ring[c.ringPos:])
 	copy(out[firstLen:], c.ring[:c.ringPos])
 	return out
+}
+
+// HistoryRange returns buffered snapshots for "live", "1h", "12h", or "24h".
+func (c *Collector) HistoryRange(rangeKey string) []Snapshot {
+	switch strings.ToLower(strings.TrimSpace(rangeKey)) {
+	case "", "live":
+		return c.History()
+	case "1h":
+		return c.minuteHistoryWindow(60, 1)
+	case "12h":
+		return c.minuteHistoryWindow(12*60, 10)
+	case "24h":
+		return c.minuteHistoryWindow(24*60, 20)
+	default:
+		return c.History()
+	}
+}
+
+func (c *Collector) minuteHistoryWindow(maxMinutes, groupSize int) []Snapshot {
+	c.mu.RLock()
+	total := c.minutePos
+	if c.minuteFull {
+		total = len(c.minuteRing)
+	}
+	hasCur := c.curBucket.count > 0
+	all := make([]Snapshot, 0, total+1)
+	if !c.minuteFull {
+		all = append(all, c.minuteRing[:c.minutePos]...)
+	} else {
+		all = append(all, c.minuteRing[c.minutePos:]...)
+		all = append(all, c.minuteRing[:c.minutePos]...)
+	}
+	if hasCur {
+		all = append(all, c.curBucket.toSnapshot())
+	}
+	c.mu.RUnlock()
+
+	if len(all) > maxMinutes {
+		all = all[len(all)-maxMinutes:]
+	}
+	if groupSize <= 1 || len(all) <= 72 {
+		return all
+	}
+	return downsampleSnapshots(all, groupSize)
+}
+
+func downsampleSnapshots(src []Snapshot, groupSize int) []Snapshot {
+	out := make([]Snapshot, 0, (len(src)+groupSize-1)/groupSize)
+	for i := 0; i < len(src); i += groupSize {
+		end := i + groupSize
+		if end > len(src) {
+			end = len(src)
+		}
+		var b minuteBucket
+		for _, s := range src[i:end] {
+			b.add(s)
+		}
+		out = append(out, b.toSnapshot())
+	}
+	return out
+}
+
+// RecordSnapshot appends a snapshot directly (used by CollectOnce and unit tests).
+func (c *Collector) RecordSnapshot(snap Snapshot) {
+	c.mu.Lock()
+	c.recordSnapshotLocked(snap)
+	c.mu.Unlock()
+}
+
+func (c *Collector) recordSnapshotLocked(snap Snapshot) {
+	c.latest = snap
+	c.hasLatest = true
+	c.ring[c.ringPos] = snap
+	c.ringPos++
+	if c.ringPos >= len(c.ring) {
+		c.ringPos = 0
+		c.ringFull = true
+	}
+
+	mKey := snap.Timestamp / 60000
+	if c.curBucket.count > 0 && c.curBucket.minuteKey != mKey {
+		c.minuteRing[c.minutePos] = c.curBucket.toSnapshot()
+		c.minutePos++
+		if c.minutePos >= len(c.minuteRing) {
+			c.minutePos = 0
+			c.minuteFull = true
+		}
+		c.curBucket = minuteBucket{minuteKey: mKey}
+	} else if c.curBucket.count == 0 {
+		c.curBucket.minuteKey = mKey
+	}
+	c.curBucket.add(snap)
+
+	for ch := range c.subscribers {
+		select {
+		case ch <- snap:
+		default:
+		}
+	}
 }
 
 // Subscribe registers a listener channel for live snapshots.
@@ -252,20 +394,7 @@ func (c *Collector) sampleAndPublish() Snapshot {
 	}
 
 	c.mu.Lock()
-	c.latest = snap
-	c.hasLatest = true
-	c.ring[c.ringPos] = snap
-	c.ringPos++
-	if c.ringPos >= len(c.ring) {
-		c.ringPos = 0
-		c.ringFull = true
-	}
-	for ch := range c.subscribers {
-		select {
-		case ch <- snap:
-		default:
-		}
-	}
+	c.recordSnapshotLocked(snap)
 	c.mu.Unlock()
 
 	return snap

@@ -89,3 +89,39 @@ func TestCollector_RingBufferAndSubscribers(t *testing.T) {
 		t.Fatalf("history is not in chronological order: %+v", hist)
 	}
 }
+
+func TestCollector_HistoryRanges1h12h24h(t *testing.T) {
+	c := NewCollector("/proc", "/", 2*time.Second, 10)
+	base := time.Unix(1700000000, 0).Truncate(time.Minute)
+
+	// Feed 1500 minutes (25h) of synthetic snapshots so 24h ring wraps cleanly.
+	for m := 0; m < 1500; m++ {
+		ts := base.Add(time.Duration(m) * time.Minute).UnixMilli()
+		c.RecordSnapshot(Snapshot{
+			Timestamp:  ts,
+			CPUPercent: float64(m % 100),
+			MemPercent: 50,
+		})
+	}
+
+	h1 := c.HistoryRange("1h")
+	if len(h1) != 60 {
+		t.Fatalf("expected 60 points for 1h, got %d", len(h1))
+	}
+	if h1[0].Timestamp >= h1[len(h1)-1].Timestamp {
+		t.Fatalf("1h history not chronological")
+	}
+
+	h12 := c.HistoryRange("12h")
+	if len(h12) != 72 {
+		t.Fatalf("expected 72 downsampled points for 12h, got %d", len(h12))
+	}
+
+	h24 := c.HistoryRange("24h")
+	if len(h24) != 72 {
+		t.Fatalf("expected 72 downsampled points for 24h, got %d", len(h24))
+	}
+	if h24[0].Timestamp >= h24[len(h24)-1].Timestamp {
+		t.Fatalf("24h history not chronological")
+	}
+}

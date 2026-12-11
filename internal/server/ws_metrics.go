@@ -22,22 +22,28 @@ type metricsTickPayload struct {
 	Snapshot metrics.Snapshot `json:"snapshot"`
 }
 
-func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	if s.metrics == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "metrics collector unavailable"})
 		return
+	}
+
+	rangeKey := r.URL.Query().Get("range")
+	if rangeKey == "" {
+		rangeKey = "live"
 	}
 
 	var currentPtr *metrics.Snapshot
 	if latest, ok := s.metrics.Latest(); ok {
 		currentPtr = &latest
 	}
-	history := s.metrics.History()
+	history := s.metrics.HistoryRange(rangeKey)
 	if history == nil {
 		history = []metrics.Snapshot{}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		"range":   rangeKey,
 		"current": currentPtr,
 		"history": history,
 	})
