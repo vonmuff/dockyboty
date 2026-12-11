@@ -122,6 +122,16 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     let history = [];
     const maxHistory = 180;
     let active = true;
+    let revealed = false;
+    const cards = Array.from(container.querySelectorAll('.metric-card'));
+
+    function revealCharts() {
+        if (revealed) return;
+        revealed = true;
+        requestAnimationFrame(() => {
+            cards.forEach((c) => c.classList.add('ready'));
+        });
+    }
 
     function isVisible() {
         return active && !document.hidden;
@@ -242,11 +252,13 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
                 history = Array.isArray(msg.history) ? msg.history.slice(-maxHistory) : [];
                 renderSnapshot(msg.current || history[history.length - 1]);
                 redrawCharts(false);
+                revealCharts();
             } else if (msg.type === 'tick' && msg.snapshot) {
                 history.push(msg.snapshot);
                 if (history.length > maxHistory) history.shift();
                 renderSnapshot(msg.snapshot);
                 redrawCharts(true);
+                revealCharts();
             }
         },
     });

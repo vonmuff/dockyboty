@@ -456,7 +456,7 @@ html.theme-transitioning *::after {
     height: 100%;
     border-radius: 99px;
     background: var(--accent);
-    transition: width 0.35s ease, background-color 0.25s ease;
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
 }
 
 .progress-fill.warn { background: var(--warning); }
@@ -537,6 +537,29 @@ html.theme-transitioning *::after {
     margin-bottom: 8px;
     cursor: crosshair;
     touch-action: pan-y;
+    opacity: 0;
+    transform: translateY(5px);
+    transition:
+        opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.metric-card:nth-child(2) .chart-canvas { transition-delay: 0.05s; }
+.metric-card:nth-child(3) .chart-canvas { transition-delay: 0.1s; }
+
+.metric-card.ready .chart-canvas {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.metric-card:not(.ready) .metric-primary,
+.metric-card:not(.ready) .metric-row-val {
+    opacity: 0.4;
+}
+
+.metric-primary,
+.metric-row-val {
+    transition: opacity 0.32s ease, color 0.22s ease;
 }
 
 .metric-disk-bar {
