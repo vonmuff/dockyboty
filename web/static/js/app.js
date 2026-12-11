@@ -145,14 +145,14 @@ const containersView = createContainersView(viewEls[1], {
     },
 });
 
-const aiFab = document.getElementById('ai-fab');
+const aiBtn = document.getElementById('ai-btn');
 
-function syncAIFab() {
+function syncAIButton() {
     const show = agentEnabled || (aiEnabled && (activeIndex === 1 || activeIndex === 2));
-    aiFab.classList.toggle('visible', show);
+    aiBtn.hidden = !show;
 }
 
-aiFab.addEventListener('click', () => {
+aiBtn.addEventListener('click', () => {
     if (agentEnabled) {
         const ctxContainer = activeIndex === 2 ? logsView.getSelectedName() : '';
         openAgentSheet({ sheet, haptic, contextContainer: ctxContainer });
@@ -169,12 +169,12 @@ apiGet('/api/ai/status')
     .then((res) => {
         aiEnabled = Boolean(res?.enabled);
         agentEnabled = Boolean(res?.agent);
-        syncAIFab();
+        syncAIButton();
     })
     .catch(() => {
         aiEnabled = false;
         agentEnabled = false;
-        syncAIFab();
+        syncAIButton();
     });
 const alertsView = createAlertsView(viewEls[3], {
     onCountChange(count) {
@@ -200,7 +200,7 @@ function applyActiveTab(nextIdx) {
     });
 
     // Manage live log WS, chart animation pause & lazy view refresh on enter
-    syncAIFab();
+    syncAIButton();
     serverView.setActive(activeIndex === 0);
     logsView.setActive(activeIndex === 2);
     if (activeIndex === 1) containersView.refresh();
