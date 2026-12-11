@@ -255,10 +255,24 @@ func downsampleSnapshots(src []Snapshot, groupSize int) []Snapshot {
 			end = len(src)
 		}
 		var b minuteBucket
+		var maxCPU, maxRx, maxTx float64
 		for _, s := range src[i:end] {
 			b.add(s)
+			if s.CPUPercent > maxCPU {
+				maxCPU = s.CPUPercent
+			}
+			if s.NetRxBytesSec > maxRx {
+				maxRx = s.NetRxBytesSec
+			}
+			if s.NetTxBytesSec > maxTx {
+				maxTx = s.NetTxBytesSec
+			}
 		}
-		out = append(out, b.toSnapshot())
+		agg := b.toSnapshot()
+		agg.CPUPercent = round1(maxCPU)
+		agg.NetRxBytesSec = round1(maxRx)
+		agg.NetTxBytesSec = round1(maxTx)
+		out = append(out, agg)
 	}
 	return out
 }

@@ -372,7 +372,8 @@ export function createServerView(container, { sheet, toast, onConnectionStatus, 
         if (!isVisible()) return;
         const src = activeHistory();
         const isLive = currentRange === 'live';
-        const winSize = isLive ? 48 : Math.max(12, Math.min(72, src.length || 12));
+        // In static history modes use src.length - 1 so padWindow(winSize + 1) matches real samples without a fake left zero.
+        const winSize = isLive ? 48 : Math.max(2, Math.min(72, src.length > 1 ? src.length - 1 : 12));
         cpuChart.windowSize = winSize;
         ramChart.windowSize = winSize;
         netChart.windowSize = winSize;
