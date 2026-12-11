@@ -113,13 +113,13 @@ func TestCollector_HistoryRanges1h12h24h(t *testing.T) {
 	}
 
 	h12 := c.HistoryRange("12h")
-	if len(h12) != 72 {
-		t.Fatalf("expected 72 downsampled points for 12h, got %d", len(h12))
+	if len(h12) != 144 {
+		t.Fatalf("expected 144 downsampled points for 12h, got %d", len(h12))
 	}
 
 	h24 := c.HistoryRange("24h")
-	if len(h24) != 72 {
-		t.Fatalf("expected 72 downsampled points for 24h, got %d", len(h24))
+	if len(h24) != 144 {
+		t.Fatalf("expected 144 downsampled points for 24h, got %d", len(h24))
 	}
 	if h24[0].Timestamp >= h24[len(h24)-1].Timestamp {
 		t.Fatalf("24h history not chronological")

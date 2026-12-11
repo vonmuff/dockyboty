@@ -211,9 +211,9 @@ func (c *Collector) HistoryRange(rangeKey string) []Snapshot {
 	case "1h":
 		return c.minuteHistoryWindow(60, 1)
 	case "12h":
-		return c.minuteHistoryWindow(12*60, 10)
+		return c.minuteHistoryWindow(12*60, 5)
 	case "24h":
-		return c.minuteHistoryWindow(24*60, 20)
+		return c.minuteHistoryWindow(24*60, 10)
 	default:
 		return c.History()
 	}
@@ -241,7 +241,7 @@ func (c *Collector) minuteHistoryWindow(maxMinutes, groupSize int) []Snapshot {
 	if len(all) > maxMinutes {
 		all = all[len(all)-maxMinutes:]
 	}
-	if groupSize <= 1 || len(all) <= 72 {
+	if groupSize <= 1 || len(all) <= 144 {
 		return all
 	}
 	return downsampleSnapshots(all, groupSize)
