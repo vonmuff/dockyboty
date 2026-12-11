@@ -99,7 +99,7 @@ export function createTabSwipeController(viewport, {
     // ===== Mobile Touch Swipe =====
     document.addEventListener('touchstart', (e) => {
         if (isBlocked?.() || e.touches.length !== 1) return;
-        if (e.target?.closest?.('.app-header, input, select, textarea, button, .filter-row, .chart-canvas, .sheet-backdrop.open')) return;
+        if (e.target?.closest?.('.app-header, input, select, textarea, button, .filter-row, .sheet-backdrop.open')) return;
 
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
