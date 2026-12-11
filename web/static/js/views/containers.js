@@ -56,6 +56,7 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
     let containers = [];
     let statsById = {};
     let filter = 'all';
+    let loaded = false;
 
     filtersEl.addEventListener('click', (e) => {
         const btn = e.target.closest('.chip-btn');
@@ -292,12 +293,17 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
         try {
             const res = await apiGet('/api/containers');
             containers = Array.isArray(res.containers) ? res.containers : [];
+            loaded = true;
             render();
             onListUpdated?.(containers);
             refreshStats();
         } catch (err) {
             listEl.innerHTML = `<div class="empty-state">Docker недоступен: ${escapeHtml(err.message)}</div>`;
         }
+    }
+
+    function ensureLoaded() {
+        if (!loaded) refresh();
     }
 
     function openAnalyzePicker() {
@@ -357,7 +363,5 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
         });
     }
 
-    refresh();
-
-    return { refresh, openAnalyzePicker };
+    return { refresh, ensureLoaded, openAnalyzePicker };
 }

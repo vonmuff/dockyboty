@@ -121,6 +121,17 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
 
     let history = [];
     const maxHistory = 180;
+    let active = true;
+
+    function isVisible() {
+        return active && !document.hidden;
+    }
+
+    function stopCharts() {
+        cpuChart.stopLoop();
+        ramChart.stopLoop();
+        netChart.stopLoop();
+    }
 
     function sampleAtOffset(offsetFromEnd) {
         if (offsetFromEnd === null || offsetFromEnd < 0 || history.length === 0) return null;
@@ -214,6 +225,7 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     }
 
     function redrawCharts(animate = false) {
+        if (!isVisible()) return;
         cpuChart.setData(history.map((s) => s.cpu_percent), [], { animate });
         ramChart.setData(history.map((s) => s.mem_percent), [], { animate });
         netChart.setData(
@@ -240,17 +252,32 @@ export function createServerView(container, { onConnectionStatus, onHostInfo, ha
     });
 
     const handleResize = () => redrawCharts(false);
+    const handleVisibility = () => {
+        if (isVisible()) {
+            requestAnimationFrame(() => redrawCharts(false));
+        } else {
+            stopCharts();
+        }
+    };
     window.addEventListener('resize', handleResize);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return {
+        setActive(next) {
+            active = Boolean(next);
+            if (isVisible()) {
+                requestAnimationFrame(() => redrawCharts(false));
+            } else {
+                stopCharts();
+            }
+        },
         redraw: () => redrawCharts(false),
         refresh: () => redrawCharts(false),
         destroy() {
-            cpuChart.stopLoop();
-            ramChart.stopLoop();
-            netChart.stopLoop();
+            stopCharts();
             ws.close();
             window.removeEventListener('resize', handleResize);
+            document.removeEventListener('visibilitychange', handleVisibility);
         },
     };
 }

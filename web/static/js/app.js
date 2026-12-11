@@ -199,11 +199,12 @@ function applyActiveTab(nextIdx) {
         el.classList.toggle('active', isAct);
     });
 
-    // Manage live log WS & refresh views on enter
+    // Manage live log WS, chart animation pause & lazy view refresh on enter
     syncAIFab();
+    serverView.setActive(activeIndex === 0);
     logsView.setActive(activeIndex === 2);
-    if (activeIndex === 0) requestAnimationFrame(() => serverView.redraw());
     if (activeIndex === 1) containersView.refresh();
+    if (activeIndex === 2) containersView.ensureLoaded();
     if (activeIndex === 3) alertsView.refresh();
 }
 
