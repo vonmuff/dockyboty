@@ -1,6 +1,7 @@
 import { apiGet, apiPost } from '../api.js';
 import { openDiagnosisSheet } from '../diagnosis.js';
 import { escapeHtml, formatBytes } from '../format.js';
+import { createTopologyView } from '../topology.js';
 
 function formatImageName(image) {
     if (!image) return '—';
@@ -24,10 +25,26 @@ function parseHealthFromStatus(status) {
 
 export function createContainersView(container, { sheet, haptic, toast, isAIEnabled, onOpenLogs, onListUpdated }) {
     container.innerHTML = `
-        <div class="filter-row" id="cnt-filters">
-            <button class="chip-btn active" data-filter="all" type="button">Все <span class="mono" id="cnt-all">0</span></button>
-            <button class="chip-btn" data-filter="running" type="button">Running <span class="mono" id="cnt-run">0</span></button>
-            <button class="chip-btn" data-filter="stopped" type="button">Stopped <span class="mono" id="cnt-stop">0</span></button>
+        <div class="containers-toolbar">
+            <div class="filter-row" id="cnt-filters">
+                <button class="chip-btn active" data-filter="all" type="button">Все <span class="mono" id="cnt-all">0</span></button>
+                <button class="chip-btn" data-filter="running" type="button">Running <span class="mono" id="cnt-run">0</span></button>
+                <button class="chip-btn" data-filter="stopped" type="button">Stopped <span class="mono" id="cnt-stop">0</span></button>
+            </div>
+            <div class="view-switch" id="cnt-view-switch" role="tablist" aria-label="Режим отображения">
+                <button class="view-switch-btn active" data-mode="list" type="button" role="tab" aria-selected="true" aria-label="Список" title="Список">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                        <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+                    </svg>
+                </button>
+                <button class="view-switch-btn" data-mode="topology" type="button" role="tab" aria-selected="false" aria-label="Схема топологии" title="Схема">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="4" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/>
+                        <path d="M12 6.2V11m0 0L6.5 17.2M12 11l5.5 6.2"/>
+                    </svg>
+                </button>
+            </div>
         </div>
         <div class="stack-list" id="cnt-list">
             <div class="group-section">
@@ -45,18 +62,30 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
                 `).join('')}
             </div>
         </div>
+        <div class="topo-wrap" id="cnt-topology" hidden></div>
     `;
 
     const filtersEl = container.querySelector('#cnt-filters');
+    const viewSwitchEl = container.querySelector('#cnt-view-switch');
     const countAllEl = container.querySelector('#cnt-all');
     const countRunEl = container.querySelector('#cnt-run');
     const countStopEl = container.querySelector('#cnt-stop');
     const listEl = container.querySelector('#cnt-list');
+    const topologyEl = container.querySelector('#cnt-topology');
 
     let containers = [];
     let statsById = {};
     let filter = 'all';
+    let viewMode = 'list';
     let loaded = false;
+
+    const topologyView = createTopologyView(topologyEl, {
+        haptic,
+        onSelectContainer(id) {
+            const c = containers.find((item) => item.id === id);
+            if (c) openContainerSheet(c);
+        },
+    });
 
     filtersEl.addEventListener('click', (e) => {
         const btn = e.target.closest('.chip-btn');
@@ -64,6 +93,24 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
         haptic('selection');
         filter = btn.dataset.filter;
         filtersEl.querySelectorAll('.chip-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        render();
+    });
+
+    viewSwitchEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.view-switch-btn');
+        if (!btn || btn.dataset.mode === viewMode) return;
+        haptic('selection');
+        viewMode = btn.dataset.mode;
+        viewSwitchEl.querySelectorAll('.view-switch-btn').forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+        });
+        listEl.hidden = viewMode !== 'list';
+        topologyEl.hidden = viewMode !== 'topology';
+        if (viewMode === 'list') {
+            topologyView.resetSelection();
+        }
         render();
     });
 
@@ -136,6 +183,11 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
             return true;
         });
 
+        if (viewMode === 'topology') {
+            topologyView.update(filtered, statsById);
+            return;
+        }
+
         if (filtered.length === 0) {
             listEl.innerHTML = `<div class="empty-state">Контейнеры не найдены</div>`;
             return;
@@ -191,6 +243,7 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
         const isRunning = detail.state === 'running';
         const st = isRunning ? statsById[detail.id] : null;
         const ports = (detail.ports && detail.ports.length > 0) ? detail.ports.join(', ') : '—';
+        const networks = (detail.networks && detail.networks.length > 0) ? detail.networks.join(', ') : '—';
         const memLimit = detail.memory_limit > 0 ? formatBytes(detail.memory_limit) : 'без лимита';
         const compose = detail.compose_project ? `${detail.compose_project}/${detail.compose_service || ''}` : '—';
         const liveStatsRows = st
@@ -218,6 +271,7 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
                     <div class="detail-row"><span class="detail-key">Рестарты</span><span class="detail-val">${detail.restart_count ?? 0}${detail.oom_killed ? ' · OOM' : ''}</span></div>
                     <div class="detail-row"><span class="detail-key">Лимит RAM</span><span class="detail-val">${escapeHtml(memLimit)}</span></div>
                     <div class="detail-row"><span class="detail-key">Порты</span><span class="detail-val">${escapeHtml(ports)}</span></div>
+                    <div class="detail-row"><span class="detail-key">Сети</span><span class="detail-val">${escapeHtml(networks)}</span></div>
                     <div class="detail-row"><span class="detail-key">Compose</span><span class="detail-val">${escapeHtml(compose)}</span></div>
                 </div>
                 <div class="sheet-actions">
@@ -298,7 +352,9 @@ export function createContainersView(container, { sheet, haptic, toast, isAIEnab
             onListUpdated?.(containers);
             refreshStats();
         } catch (err) {
-            listEl.innerHTML = `<div class="empty-state">Docker недоступен: ${escapeHtml(err.message)}</div>`;
+            const errHtml = `<div class="empty-state">Docker недоступен: ${escapeHtml(err.message)}</div>`;
+            listEl.innerHTML = errHtml;
+            topologyEl.innerHTML = errHtml;
         }
     }
 
