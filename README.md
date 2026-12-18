@@ -7,7 +7,6 @@
 ## Возможности
 - **Telegram-бот** с жёстким whitelist по `ADMIN_ID` (`/start` с кнопкой Mini App, `/status` с краткой сводкой, `/analyze <container>` и `/ask <вопрос>` при включённом AI).
 - **Telegram Mini App** (4 вкладки: `Сервер` · `Контейнеры` · `Логи` · `Алерты`): 2-фазные свайпы, bottom-sheets, haptic, светлая/тёмная тема, Canvas-графики.
-- **Интерактивная топология Docker**: переключатель `Список | Схема` во вкладке `Контейнеры` — SVG-карта `Порты хоста → Контейнеры → Docker-сети` с живыми статусами, RAM/CPU, подсветкой связей по тапу и переходом в детали контейнера.
 - **Live-метрики хоста**: CPU, RAM, Swap, Load Average, Disk, сеть RX/TX по WebSocket (`/ws/metrics`) с кольцевым буфером истории (live + 24h).
 - **Управление Docker**: прямой HTTP-клиент к `/var/run/docker.sock` (`list`, `inspect`, `stats`, `start/stop/restart`, `df`, `prune images`, live-tail логов по `/ws/logs/{id}`).
 - **Проактивные алерты и AI Ops-агент**: падение/OOM контейнеров (Docker Events), пороги RAM/Disk, срок действия SSL-сертификатов, cooldown от спама, опциональный AI-разбор логов и read-only Ops-ассистент.
