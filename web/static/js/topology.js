@@ -1,12 +1,6 @@
 import { escapeHtml, formatBytes } from './format.js';
 
-const NETWORK_PALETTE = [
-    { key: 'blue', stroke: 'var(--blue)', soft: 'var(--blue-soft)' },
-    { key: 'purple', stroke: 'var(--purple)', soft: 'var(--purple-soft)' },
-    { key: 'accent', stroke: 'var(--accent)', soft: 'var(--accent-soft)' },
-    { key: 'pink', stroke: 'var(--pink)', soft: 'var(--pink-soft)' },
-    { key: 'warning', stroke: 'var(--warning)', soft: 'var(--warning-soft)' },
-];
+const ROW_H = 58;
 
 function parseHealth(status) {
     if (!status) return '';
@@ -16,383 +10,154 @@ function parseHealth(status) {
     return raw.includes('starting') ? 'starting' : raw;
 }
 
-function containerTone(c) {
+function statusDotClass(c) {
     const health = parseHealth(c.status);
     if (health === 'unhealthy' || c.state === 'dead') return 'dead';
     if (c.state === 'restarting' || c.state === 'paused' || health === 'starting') return 'warn';
     if (c.state === 'running') return 'running';
-    return 'stopped';
+    return '';
 }
 
-function parsePublishedPorts(containers) {
-    const byKey = new Map();
-    for (const c of containers) {
-        if (!Array.isArray(c.ports)) continue;
-        for (const raw of c.ports) {
-            const match = String(raw).match(/^(\d+)->(\d+)\/(\w+)$/);
-            if (!match) continue;
-            const [, pub, priv, proto] = match;
-            const key = `${pub}/${proto}`;
-            let entry = byKey.get(key);
-            if (!entry) {
-                entry = {
-                    key,
-                    label: proto === 'tcp' ? `:${pub}` : `:${pub}/${proto}`,
-                    pubNum: Number(pub),
-                    priv,
-                    proto,
-                    containers: [],
-                };
-                byKey.set(key, entry);
-            }
-            if (!entry.containers.includes(c.id)) {
-                entry.containers.push(c.id);
-            }
+function formatImageShort(image) {
+    if (!image) return '—';
+    if (image.startsWith('sha256:') && image.length > 19) {
+        return `${image.slice(0, 19)}…`;
+    }
+    const parts = image.split('/');
+    return parts[parts.length - 1] || image;
+}
+
+function extractPublicPorts(ports) {
+    if (!Array.isArray(ports)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of ports) {
+        const m = String(raw).match(/^(\d+)->(\d+)\/(\w+)$/);
+        if (!m) continue;
+        const label = m[3] === 'tcp' ? `:${m[1]}` : `:${m[1]}/${m[3]}`;
+        if (!seen.has(label)) {
+            seen.add(label);
+            out.push(label);
         }
     }
-    return [...byKey.values()].sort((a, b) => a.pubNum - b.pubNum || a.key.localeCompare(b.key));
+    return out;
 }
 
 function collectNetworks(containers) {
     const byName = new Map();
-    for (const c of containers) {
-        if (!Array.isArray(c.networks)) continue;
+    containers.forEach((c, rowIdx) => {
+        if (!Array.isArray(c.networks)) return;
         for (const name of c.networks) {
             if (!name) continue;
             let entry = byName.get(name);
             if (!entry) {
-                entry = { name, containers: [] };
+                entry = { name, rows: [] };
                 byName.set(name, entry);
             }
-            if (!entry.containers.includes(c.id)) {
-                entry.containers.push(c.id);
+            if (!entry.rows.includes(rowIdx)) {
+                entry.rows.push(rowIdx);
             }
         }
-    }
-    return [...byName.values()]
-        .sort((a, b) => b.containers.length - a.containers.length || a.name.localeCompare(b.name))
-        .map((net, idx) => ({
-            ...net,
-            color: NETWORK_PALETTE[idx % NETWORK_PALETTE.length],
-        }));
+    });
+    return [...byName.values()].sort(
+        (a, b) => b.rows.length - a.rows.length || a.rows[0] - b.rows[0] || a.name.localeCompare(b.name)
+    );
 }
 
-function truncateText(text, maxLen) {
-    const str = String(text ?? '');
-    if (str.length <= maxLen) return str;
-    return `${str.slice(0, Math.max(1, maxLen - 1))}…`;
-}
+function renderRailsSVG(containers, networks, selectedNet) {
+    if (networks.length === 0) return { html: '', width: 0 };
 
-function layoutPillRows(items, { canvasW, padX, startY, pillH, gapX, gapY, measureWidth }) {
-    const maxRowW = canvasW - padX * 2;
-    const rows = [];
-    let current = [];
-    let currentW = 0;
+    const laneStep = networks.length > 5 ? 14 : 18;
+    const padLeft = 14;
+    const padRight = 12;
+    const width = padLeft + (networks.length - 1) * laneStep + padRight;
+    const height = containers.length * ROW_H;
 
-    for (const item of items) {
-        const w = Math.min(maxRowW, measureWidth(item));
-        const nextW = current.length === 0 ? w : currentW + gapX + w;
-        if (current.length > 0 && nextW > maxRowW) {
-            rows.push({ items: current, totalW: currentW });
-            current = [{ item, w }];
-            currentW = w;
-        } else {
-            current.push({ item, w });
-            currentW = nextW;
+    const netIndex = new Map();
+    const laneX = (i) => padLeft + i * laneStep;
+    networks.forEach((n, i) => netIndex.set(n.name, i));
+
+    const verticalLines = [];
+    const horizontalLines = [];
+    const nodes = [];
+    const hitAreas = [];
+
+    // Vertical network rails spanning from first to last connected container
+    networks.forEach((net, i) => {
+        const x = laneX(i);
+        const isSelected = selectedNet === net.name;
+        const isDim = Boolean(selectedNet) && !isSelected;
+        const cls = `rail-line${isSelected ? ' is-active' : ''}${isDim ? ' is-dim' : ''}`;
+
+        if (net.rows.length >= 2) {
+            const y1 = net.rows[0] * ROW_H + ROW_H / 2;
+            const y2 = net.rows[net.rows.length - 1] * ROW_H + ROW_H / 2;
+            verticalLines.push(
+                `<line class="${cls}" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" />`
+            );
         }
-    }
-    if (current.length > 0) {
-        rows.push({ items: current, totalW: currentW });
-    }
 
-    const placed = [];
-    let y = startY;
-    for (const row of rows) {
-        let x = (canvasW - row.totalW) / 2;
-        for (const entry of row.items) {
-            placed.push({
-                ...entry.item,
-                x,
-                y,
-                w: entry.w,
-                h: pillH,
-                cx: x + entry.w / 2,
-                cy: y + pillH / 2,
-            });
-            x += entry.w + gapX;
-        }
-        y += pillH + gapY;
-    }
-
-    const bottomY = rows.length > 0 ? y - gapY : startY;
-    return { placed, bottomY };
-}
-
-function buildLayout(containers, statsById) {
-    const canvasW = 360;
-    const padX = 12;
-    const ports = parsePublishedPorts(containers);
-    const networks = collectNetworks(containers);
-
-    let cursorY = 26;
-
-    // Layer 1: Host published ports
-    const portsHeaderY = 14;
-    const portLayout = layoutPillRows(ports, {
-        canvasW,
-        padX,
-        startY: cursorY,
-        pillH: 26,
-        gapX: 8,
-        gapY: 8,
-        measureWidth: (p) => Math.max(60, p.label.length * 7.6 + 26),
+        // Invisible wide hit-area so tapping a rail selects its network
+        hitAreas.push(
+            `<rect class="rail-hit" data-topo-net="${escapeHtml(net.name)}" x="${x - laneStep / 2}" y="0" width="${laneStep}" height="${height}" />`
+        );
     });
 
-    if (portLayout.placed.length > 0) {
-        cursorY = portLayout.bottomY + 34;
-    } else {
-        cursorY = 48;
-    }
+    // Horizontal connectors & junction dots per container row
+    containers.forEach((c, rowIdx) => {
+        const cy = rowIdx * ROW_H + ROW_H / 2;
+        const lanes = [];
+        if (Array.isArray(c.networks)) {
+            for (const name of c.networks) {
+                if (netIndex.has(name)) lanes.push({ name, idx: netIndex.get(name) });
+            }
+        }
+        if (lanes.length === 0) return;
 
-    // Layer 2: Container cards (2-column responsive grid inside 360px viewBox)
-    const containersHeaderY = cursorY - 12;
-    const cols = containers.length === 1 ? 1 : 2;
-    const cardGapX = 12;
-    const cardGapY = 12;
-    const cardW = cols === 1 ? 210 : (canvasW - padX * 2 - cardGapX) / 2;
-    const cardH = 66;
+        lanes.sort((a, b) => a.idx - b.idx);
+        const hasSelected = Boolean(selectedNet) && lanes.some((l) => l.name === selectedNet);
+        const isDimRow = Boolean(selectedNet) && !hasSelected;
 
-    const placedContainers = [];
-    const containerById = new Map();
+        // Base horizontal branch from leftmost connected lane to the container card edge
+        const baseStartX = laneX(lanes[0].idx);
+        horizontalLines.push(
+            `<line class="rail-branch${isDimRow ? ' is-dim' : ''}" x1="${baseStartX}" y1="${cy}" x2="${width}" y2="${cy}" />`
+        );
 
-    containers.forEach((c, idx) => {
-        const row = Math.floor(idx / cols);
-        const col = idx % cols;
-        const itemsInRow = Math.min(cols, containers.length - row * cols);
-        const rowTotalW = itemsInRow * cardW + (itemsInRow - 1) * cardGapX;
-        const rowStartX = (canvasW - rowTotalW) / 2;
+        // Highlighted segment from selected network lane to the card edge
+        if (hasSelected) {
+            const selIdx = netIndex.get(selectedNet);
+            horizontalLines.push(
+                `<line class="rail-branch is-active" x1="${laneX(selIdx)}" y1="${cy}" x2="${width}" y2="${cy}" />`
+            );
+        }
 
-        const x = rowStartX + col * (cardW + cardGapX);
-        const y = cursorY + row * (cardH + cardGapY);
-        const tone = containerTone(c);
-        const st = c.state === 'running' ? statsById[c.id] : null;
-
-        const node = {
-            ...c,
-            x,
-            y,
-            w: cardW,
-            h: cardH,
-            cx: x + cardW / 2,
-            cy: y + cardH / 2,
-            tone,
-            stats: st,
-        };
-        placedContainers.push(node);
-        containerById.set(c.id, node);
+        for (const lane of lanes) {
+            const x = laneX(lane.idx);
+            const isActiveNode = selectedNet === lane.name;
+            const isDimNode = Boolean(selectedNet) && !isActiveNode;
+            const cls = `rail-node${isActiveNode ? ' is-active' : ''}${isDimNode ? ' is-dim' : ''}`;
+            nodes.push(
+                `<circle class="${cls}" cx="${x}" cy="${cy}" r="${isActiveNode ? 4 : 3.2}" />`
+            );
+        }
     });
 
-    const rowsCount = Math.ceil(containers.length / cols);
-    cursorY = rowsCount > 0
-        ? cursorY + rowsCount * cardH + (rowsCount - 1) * cardGapY + 38
-        : cursorY + 40;
-
-    // Layer 3: Docker networks
-    const networksHeaderY = cursorY - 12;
-    const netLayout = layoutPillRows(networks, {
-        canvasW,
-        padX,
-        startY: cursorY,
-        pillH: 30,
-        gapX: 8,
-        gapY: 8,
-        measureWidth: (n) => Math.max(82, truncateText(n.name, 14).length * 7.2 + 44),
-    });
-
-    const totalH = netLayout.placed.length > 0 ? netLayout.bottomY + 18 : cursorY + 28;
-
-    // Build edges
-    const portEdges = [];
-    for (const p of portLayout.placed) {
-        for (const cid of p.containers) {
-            const target = containerById.get(cid);
-            if (!target) continue;
-            const x1 = p.cx;
-            const y1 = p.y + p.h;
-            const x2 = target.cx;
-            const y2 = target.y;
-            const midY = y1 + (y2 - y1) * 0.52;
-            portEdges.push({
-                kind: 'port',
-                portKey: p.key,
-                containerId: cid,
-                running: target.tone === 'running',
-                d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-            });
-        }
-    }
-
-    const netEdges = [];
-    for (const net of netLayout.placed) {
-        for (const cid of net.containers) {
-            const src = containerById.get(cid);
-            if (!src) continue;
-            const x1 = src.cx;
-            const y1 = src.y + src.h;
-            const x2 = net.cx;
-            const y2 = net.y;
-            const midY = y1 + (y2 - y1) * 0.5;
-            netEdges.push({
-                kind: 'network',
-                netName: net.name,
-                containerId: cid,
-                stroke: net.color.stroke,
-                running: src.tone === 'running',
-                d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-            });
-        }
-    }
-
-    return {
-        canvasW,
-        totalH,
-        portsHeaderY,
-        containersHeaderY,
-        networksHeaderY,
-        ports: portLayout.placed,
-        containers: placedContainers,
-        networks: netLayout.placed,
-        portEdges,
-        netEdges,
-    };
-}
-
-function renderSVG(layout, selection) {
-    const hasFilter = Boolean(selection);
-    const activeContainerIds = new Set();
-
-    if (selection?.type === 'network') {
-        const net = layout.networks.find((n) => n.name === selection.id);
-        if (net) net.containers.forEach((id) => activeContainerIds.add(id));
-    } else if (selection?.type === 'port') {
-        const port = layout.ports.find((p) => p.key === selection.id);
-        if (port) port.containers.forEach((id) => activeContainerIds.add(id));
-    }
-
-    const isPortActive = (key) => !hasFilter || (selection.type === 'port' && selection.id === key);
-    const isNetActive = (name) => !hasFilter || (selection.type === 'network' && selection.id === name);
-    const isContainerActive = (id) => !hasFilter || activeContainerIds.has(id);
-
-    const edgesMarkup = [
-        ...layout.portEdges.map((e) => {
-            const active = selection?.type === 'port'
-                ? selection.id === e.portKey
-                : !hasFilter;
-            const cls = [
-                'topo-edge',
-                'topo-edge-port',
-                e.running ? 'is-live' : 'is-idle',
-                active ? 'is-active' : 'is-dim',
-            ].join(' ');
-            return `<path class="${cls}" d="${e.d}" />`;
-        }),
-        ...layout.netEdges.map((e) => {
-            const active = selection?.type === 'network'
-                ? selection.id === e.netName
-                : !hasFilter;
-            const cls = [
-                'topo-edge',
-                'topo-edge-net',
-                e.running ? 'is-live' : 'is-idle',
-                active ? 'is-active' : 'is-dim',
-            ].join(' ');
-            return `<path class="${cls}" style="--edge-color:${e.stroke}" d="${e.d}" />`;
-        }),
-    ].join('');
-
-    const portsMarkup = layout.ports.length > 0
-        ? layout.ports.map((p) => {
-            const active = isPortActive(p.key);
-            const selected = selection?.type === 'port' && selection.id === p.key;
-            const cls = `topo-node topo-port ${active ? '' : 'is-dim'} ${selected ? 'is-selected' : ''}`;
-            return `
-                <g class="${cls}" data-topo-type="port" data-topo-id="${escapeHtml(p.key)}" tabindex="0" role="button" aria-label="Порт ${escapeHtml(p.label)}">
-                    <rect x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${p.w.toFixed(1)}" height="${p.h}" rx="13" />
-                    <circle class="topo-port-dot" cx="${(p.x + 12).toFixed(1)}" cy="${p.cy.toFixed(1)}" r="3" />
-                    <text class="topo-port-label" x="${(p.x + p.w / 2 + 4).toFixed(1)}" y="${(p.cy + 4).toFixed(1)}" text-anchor="middle">${escapeHtml(p.label)}</text>
-                </g>
-            `;
-        }).join('')
-        : `<text class="topo-empty-layer" x="${layout.canvasW / 2}" y="40" text-anchor="middle">Нет опубликованных портов хоста</text>`;
-
-    const containersMarkup = layout.containers.map((c) => {
-        const active = isContainerActive(c.id);
-        const cls = `topo-node topo-container tone-${c.tone} ${active ? '' : 'is-dim'}`;
-        const nameLabel = truncateText(c.name, 16);
-        const subRaw = c.compose_project ? `${c.compose_project} · ${c.image}` : c.image;
-        const subLabel = truncateText(subRaw, 20);
-
-        let metricsText = c.state;
-        let memPct = 0;
-        if (c.stats) {
-            metricsText = `${formatBytes(c.stats.mem_usage)} · ${c.stats.cpu_percent.toFixed(1)}%`;
-            memPct = Math.max(4, Math.min(100, Number(c.stats.mem_percent) || 0));
-        }
-
-        const barW = c.w - 20;
-        const fillW = c.stats ? (barW * memPct) / 100 : 0;
-
-        return `
-            <g class="${cls}" data-topo-type="container" data-topo-id="${escapeHtml(c.id)}" tabindex="0" role="button" aria-label="Контейнер ${escapeHtml(c.name)}">
-                <rect class="topo-card-bg" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" width="${c.w.toFixed(1)}" height="${c.h}" rx="12" />
-                <circle class="topo-status-dot tone-${c.tone}" cx="${(c.x + 14).toFixed(1)}" cy="${(c.y + 17).toFixed(1)}" r="4" />
-                <text class="topo-card-name" x="${(c.x + 24).toFixed(1)}" y="${(c.y + 21).toFixed(1)}">${escapeHtml(nameLabel)}</text>
-                <text class="topo-card-sub" x="${(c.x + 10).toFixed(1)}" y="${(c.y + 37).toFixed(1)}">${escapeHtml(subLabel)}</text>
-                <text class="topo-card-metrics" x="${(c.x + 10).toFixed(1)}" y="${(c.y + 52).toFixed(1)}">${escapeHtml(metricsText)}</text>
-                <rect class="topo-bar-track" x="${(c.x + 10).toFixed(1)}" y="${(c.y + c.h - 7).toFixed(1)}" width="${barW.toFixed(1)}" height="2.5" rx="1.25" />
-                ${fillW > 0 ? `<rect class="topo-bar-fill tone-${c.tone}" x="${(c.x + 10).toFixed(1)}" y="${(c.y + c.h - 7).toFixed(1)}" width="${fillW.toFixed(1)}" height="2.5" rx="1.25" />` : ''}
-            </g>
-        `;
-    }).join('');
-
-    const networksMarkup = layout.networks.length > 0
-        ? layout.networks.map((n) => {
-            const active = isNetActive(n.name);
-            const selected = selection?.type === 'network' && selection.id === n.name;
-            const cls = `topo-node topo-net ${active ? '' : 'is-dim'} ${selected ? 'is-selected' : ''}`;
-            const label = truncateText(n.name, 14);
-            return `
-                <g class="${cls}" style="--net-color:${n.color.stroke};--net-soft:${n.color.soft}" data-topo-type="network" data-topo-id="${escapeHtml(n.name)}" tabindex="0" role="button" aria-label="Сеть ${escapeHtml(n.name)}">
-                    <rect x="${n.x.toFixed(1)}" y="${n.y.toFixed(1)}" width="${n.w.toFixed(1)}" height="${n.h}" rx="15" />
-                    <circle class="topo-net-dot" cx="${(n.x + 13).toFixed(1)}" cy="${n.cy.toFixed(1)}" r="3.5" />
-                    <text class="topo-net-label" x="${(n.x + 22).toFixed(1)}" y="${(n.cy + 4).toFixed(1)}">${escapeHtml(label)}</text>
-                    <text class="topo-net-count" x="${(n.x + n.w - 11).toFixed(1)}" y="${(n.cy + 4).toFixed(1)}" text-anchor="end">${n.containers.length}</text>
-                </g>
-            `;
-        }).join('')
-        : `<text class="topo-empty-layer" x="${layout.canvasW / 2}" y="${layout.networksHeaderY + 24}" text-anchor="middle">Нет подключённых Docker-сетей</text>`;
-
-    return `
-        <svg class="topo-svg" viewBox="0 0 ${layout.canvasW} ${layout.totalH}" role="img" aria-label="Топология Docker-контейнеров">
-            <g class="topo-layer-labels">
-                <text class="topo-section-label" x="14" y="${layout.portsHeaderY}">ПОРТЫ ХОСТА</text>
-                <text class="topo-section-label" x="14" y="${layout.containersHeaderY}">КОНТЕЙНЕРЫ (${layout.containers.length})</text>
-                <text class="topo-section-label" x="14" y="${layout.networksHeaderY}">DOCKER-СЕТИ (${layout.networks.length})</text>
-            </g>
-            <g class="topo-edges">${edgesMarkup}</g>
-            <g class="topo-nodes">
-                ${portsMarkup}
-                ${containersMarkup}
-                ${networksMarkup}
-            </g>
+    const html = `
+        <svg class="topo-rails-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+            <g class="rail-layer-v">${verticalLines.join('')}</g>
+            <g class="rail-layer-h">${horizontalLines.join('')}</g>
+            <g class="rail-layer-nodes">${nodes.join('')}</g>
+            <g class="rail-layer-hits">${hitAreas.join('')}</g>
         </svg>
     `;
+    return { html, width };
 }
 
 export function createTopologyView(containerEl, { haptic, onSelectContainer }) {
     let lastContainers = [];
     let lastStats = {};
-    let selection = null; // { type: 'network' | 'port', id: string }
+    let selectedNet = '';
 
     function render() {
         if (!lastContainers.length) {
@@ -400,88 +165,98 @@ export function createTopologyView(containerEl, { haptic, onSelectContainer }) {
             return;
         }
 
-        const layout = buildLayout(lastContainers, lastStats);
-
-        // Drop stale selection if filtered out
-        if (selection?.type === 'network' && !layout.networks.some((n) => n.name === selection.id)) {
-            selection = null;
-        } else if (selection?.type === 'port' && !layout.ports.some((p) => p.key === selection.id)) {
-            selection = null;
+        const networks = collectNetworks(lastContainers);
+        if (selectedNet && !networks.some((n) => n.name === selectedNet)) {
+            selectedNet = '';
         }
 
-        let bannerHtml = '';
-        if (selection) {
-            const title = selection.type === 'network'
-                ? `Сеть ${selection.id}`
-                : `Порт ${selection.id}`;
-            const count = selection.type === 'network'
-                ? (layout.networks.find((n) => n.name === selection.id)?.containers.length ?? 0)
-                : (layout.ports.find((p) => p.key === selection.id)?.containers.length ?? 0);
-            bannerHtml = `
-                <div class="topo-selection-bar">
-                    <span class="topo-selection-text mono">${escapeHtml(title)} · ${count} конт.</span>
-                    <button class="topo-clear-btn" type="button" data-topo-clear="1">Сбросить</button>
+        const netBarHtml = networks.length > 0
+            ? `
+                <div class="topo-net-bar" role="tablist" aria-label="Docker-сети">
+                    <button class="topo-net-chip${selectedNet === '' ? ' active' : ''}" data-topo-net="" type="button" role="tab" aria-selected="${selectedNet === ''}">
+                        Все сети
+                    </button>
+                    ${networks.map((n) => {
+                        const active = selectedNet === n.name;
+                        return `
+                            <button class="topo-net-chip${active ? ' active' : ''}" data-topo-net="${escapeHtml(n.name)}" type="button" role="tab" aria-selected="${active}">
+                                <span class="mono">${escapeHtml(n.name)}</span>
+                                <span class="topo-net-chip-count mono">${n.rows.length}</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+            `
+            : '';
+
+        const rails = renderRailsSVG(lastContainers, networks, selectedNet);
+
+        const rowsHtml = lastContainers.map((c) => {
+            const dot = statusDotClass(c);
+            const st = c.state === 'running' ? lastStats[c.id] : null;
+            const connectedToSelected = !selectedNet || (Array.isArray(c.networks) && c.networks.includes(selectedNet));
+            const ports = extractPublicPorts(c.ports);
+            const sub = c.compose_project
+                ? `${c.compose_project} · ${formatImageShort(c.image)}`
+                : formatImageShort(c.image);
+
+            const metricHtml = st
+                ? `<span class="topo-row-metric mono tabular">${escapeHtml(formatBytes(st.mem_usage))} · ${st.cpu_percent.toFixed(1)}%</span>`
+                : `<span class="topo-row-metric is-muted">${escapeHtml(c.state)}</span>`;
+
+            const portsHtml = ports.length > 0
+                ? `<div class="topo-ports">${ports.map((p) => `<span class="topo-port-tag mono">${escapeHtml(p)}</span>`).join('')}</div>`
+                : '';
+
+            return `
+                <div class="topo-row${connectedToSelected ? '' : ' is-dim'}" data-topo-container="${escapeHtml(c.id)}" role="button" tabindex="0">
+                    <div class="topo-row-top">
+                        <div class="topo-row-name-wrap">
+                            <span class="status-dot ${dot}"></span>
+                            <span class="topo-row-name">${escapeHtml(c.name)}</span>
+                        </div>
+                        ${metricHtml}
+                    </div>
+                    <div class="topo-row-bottom">
+                        <span class="topo-row-sub mono">${escapeHtml(sub)}</span>
+                        ${portsHtml}
+                    </div>
                 </div>
             `;
-        } else {
-            bannerHtml = `
-                <div class="topo-hint">Тап по сети или порту — подсветка связей · тап по контейнеру — детали</div>
-            `;
-        }
+        }).join('');
 
         containerEl.innerHTML = `
-            <div class="topo-card">
-                ${bannerHtml}
-                <div class="topo-stage">
-                    ${renderSVG(layout, selection)}
-                </div>
+            ${netBarHtml}
+            <div class="topo-board">
+                ${rails.width > 0 ? `<div class="topo-rails-col" style="width:${rails.width}px">${rails.html}</div>` : ''}
+                <div class="topo-rows-col">${rowsHtml}</div>
             </div>
         `;
     }
 
     containerEl.addEventListener('click', (e) => {
-        if (e.target.closest('[data-topo-clear]')) {
+        const netBtn = e.target.closest('[data-topo-net]');
+        if (netBtn) {
+            const net = netBtn.dataset.topoNet || '';
             haptic?.('selection');
-            selection = null;
+            selectedNet = selectedNet === net ? '' : net;
             render();
             return;
         }
 
-        const node = e.target.closest('[data-topo-type]');
-        if (!node) {
-            if (selection && e.target.closest('.topo-svg')) {
-                haptic?.('selection');
-                selection = null;
-                render();
-            }
-            return;
-        }
-
-        const type = node.dataset.topoType;
-        const id = node.dataset.topoId;
-        if (!type || !id) return;
-
-        if (type === 'container') {
+        const row = e.target.closest('[data-topo-container]');
+        if (row) {
             haptic?.('light');
-            onSelectContainer?.(id);
-            return;
+            onSelectContainer?.(row.dataset.topoContainer);
         }
-
-        haptic?.('selection');
-        if (selection && selection.type === type && selection.id === id) {
-            selection = null;
-        } else {
-            selection = { type, id };
-        }
-        render();
     });
 
     containerEl.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const node = e.target.closest('[data-topo-type]');
-        if (!node) return;
+        const row = e.target.closest('[data-topo-container]');
+        if (!row) return;
         e.preventDefault();
-        node.click();
+        row.click();
     });
 
     return {
@@ -491,8 +266,8 @@ export function createTopologyView(containerEl, { haptic, onSelectContainer }) {
             render();
         },
         resetSelection() {
-            if (!selection) return;
-            selection = null;
+            if (!selectedNet) return;
+            selectedNet = '';
             render();
         },
     };
