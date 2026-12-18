@@ -22,6 +22,7 @@ type Container struct {
 	Status         string   `json:"status"`
 	Created        int64    `json:"created"`
 	Ports          []string `json:"ports,omitempty"`
+	Networks       []string `json:"networks,omitempty"`
 	ComposeProject string   `json:"compose_project,omitempty"`
 }
 

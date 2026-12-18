@@ -24,8 +24,8 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /containers/json", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`[
-			{"Id":"222222222222aaaa","Names":["/z-stopped"],"Image":"alpine","State":"exited","Status":"Exited (0)","Created":100,"Ports":[]},
-			{"Id":"111111111111bbbb","Names":["/a-nginx"],"Image":"nginx:alpine","State":"running","Status":"Up 2h","Created":200,"Ports":[{"PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}
+			{"Id":"222222222222aaaa","Names":["/z-stopped"],"Image":"alpine","State":"exited","Status":"Exited (0)","Created":100,"Ports":[],"NetworkSettings":{"Networks":{"ops_net":{}}}},
+			{"Id":"111111111111bbbb","Names":["/a-nginx"],"Image":"nginx:alpine","State":"running","Status":"Up 2h","Created":200,"Ports":[{"PrivatePort":80,"PublicPort":8080,"Type":"tcp"}],"NetworkSettings":{"Networks":{"edge":{},"app_net":{}}}}
 		]`))
 	})
 	mux.HandleFunc("GET /containers/111111111111bbbb/json", func(w http.ResponseWriter, _ *http.Request) {
@@ -36,7 +36,8 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 			"RestartCount":2,
 			"State":{"Status":"running","Running":true,"OOMKilled":false,"ExitCode":0,"StartedAt":"2026-01-01T00:00:01Z","Health":{"Status":"healthy"}},
 			"Config":{"Image":"nginx:alpine","Tty":false,"Labels":{"com.docker.compose.project":"infra","com.docker.compose.service":"nginx"}},
-			"HostConfig":{"Memory":134217728}
+			"HostConfig":{"Memory":134217728},
+			"NetworkSettings":{"Networks":{"edge":{},"app_net":{}}}
 		}`))
 	})
 	mux.HandleFunc("GET /containers/111111111111bbbb/stats", func(w http.ResponseWriter, _ *http.Request) {
@@ -77,6 +78,9 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 	if len(list) != 2 || list[0].Name != "a-nginx" || list[0].Ports[0] != "8080->80/tcp" {
 		t.Fatalf("unexpected list: %+v", list)
 	}
+	if len(list[0].Networks) != 2 || list[0].Networks[0] != "app_net" || list[0].Networks[1] != "edge" {
+		t.Fatalf("unexpected list networks: %+v", list[0].Networks)
+	}
 
 	// Inspect
 	detail, err := client.InspectContainer(ctx, "111111111111bbbb")
@@ -85,6 +89,9 @@ func TestUnixClient_ListInspectActionsLogsEvents(t *testing.T) {
 	}
 	if detail.RestartCount != 2 || detail.Health != "healthy" || detail.ComposeProject != "infra" {
 		t.Fatalf("unexpected detail: %+v", detail)
+	}
+	if len(detail.Networks) != 2 || detail.Networks[0] != "app_net" || detail.Networks[1] != "edge" {
+		t.Fatalf("unexpected detail networks: %+v", detail.Networks)
 	}
 
 	// Stats: cpuDelta=1e8, sysDelta=1e9, cpus=2 -> 20.0%; mem=60MiB-10MiB=50MiB / 128MiB

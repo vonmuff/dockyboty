@@ -100,6 +100,9 @@ func (c *UnixClient) ListContainers(ctx context.Context) ([]Container, error) {
 			PublicPort  uint16 `json:"PublicPort"`
 			Type        string `json:"Type"`
 		} `json:"Ports"`
+		NetworkSettings struct {
+			Networks map[string]struct{} `json:"Networks"`
+		} `json:"NetworkSettings"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decode containers list: %w", err)
@@ -134,6 +137,7 @@ func (c *UnixClient) ListContainers(ctx context.Context) ([]Container, error) {
 			Status:         item.Status,
 			Created:        item.Created,
 			Ports:          ports,
+			Networks:       extractNetworkNames(item.NetworkSettings.Networks),
 			ComposeProject: item.Labels["com.docker.compose.project"],
 		})
 	}
@@ -175,6 +179,9 @@ type rawInspect struct {
 	HostConfig struct {
 		Memory int64 `json:"Memory"`
 	} `json:"HostConfig"`
+	NetworkSettings struct {
+		Networks map[string]struct{} `json:"Networks"`
+	} `json:"NetworkSettings"`
 }
 
 func (c *UnixClient) inspectRaw(ctx context.Context, id string) (rawInspect, error) {
@@ -224,13 +231,14 @@ func (c *UnixClient) InspectContainer(ctx context.Context, id string) (Container
 
 	return ContainerDetail{
 		Container: Container{
-			ID:      raw.ID,
-			ShortID: shortID(raw.ID),
-			Name:    strings.TrimPrefix(raw.Name, "/"),
-			Image:   raw.Config.Image,
-			State:   raw.State.Status,
-			Status:  raw.State.Status,
-			Created: createdUnix,
+			ID:       raw.ID,
+			ShortID:  shortID(raw.ID),
+			Name:     strings.TrimPrefix(raw.Name, "/"),
+			Image:    raw.Config.Image,
+			State:    raw.State.Status,
+			Status:   raw.State.Status,
+			Created:  createdUnix,
+			Networks: extractNetworkNames(raw.NetworkSettings.Networks),
 		},
 		RestartCount:   raw.RestartCount,
 		StartedAt:      raw.State.StartedAt,
@@ -701,4 +709,21 @@ func (c *UnixClient) PruneImages(ctx context.Context) (PruneResult, error) {
 		DeletedCount:   deleted,
 		SpaceReclaimed: raw.SpaceReclaimed,
 	}, nil
+}
+
+func extractNetworkNames(nets map[string]struct{}) []string {
+	if len(nets) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(nets))
+	for name := range nets {
+		if trimmed := strings.TrimSpace(name); trimmed != "" {
+			names = append(names, trimmed)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	return names
 }
