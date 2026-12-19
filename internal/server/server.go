@@ -9,8 +9,11 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"dockyboty/internal/ai"
 	"dockyboty/internal/alerts"
@@ -30,12 +33,13 @@ type Server struct {
 	ai             ai.Analyzer
 	agent          ai.Agent
 	staticFS       fs.FS
-	etag           string
-	assetVer       string
-	indexHTML      []byte
-	wsPingInterval time.Duration
-	wsPingTimeout  time.Duration
-	statsCache     *containerStatsCache
+	etag              string
+	assetVer          string
+	indexHTML         []byte
+	allowedOriginHost string
+	wsPingInterval    time.Duration
+	wsPingTimeout     time.Duration
+	statsCache        *containerStatsCache
 }
 
 // New constructs the HTTP server with explicit dependencies.
@@ -73,8 +77,9 @@ func New(
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.Handle("GET /api/me", verifier.Middleware(http.HandlerFunc(s.handleMe)))
+	mux.Handle("POST /api/ws-token", verifier.Middleware(http.HandlerFunc(s.handleWSToken)))
 	mux.Handle("GET /api/metrics", verifier.Middleware(http.HandlerFunc(s.handleMetrics)))
-	mux.Handle("GET /ws/metrics", verifier.Middleware(http.HandlerFunc(s.handleWSMetrics)))
+	mux.Handle("GET /ws/metrics", verifier.WSMiddleware(http.HandlerFunc(s.handleWSMetrics)))
 	mux.Handle("GET /api/containers", verifier.Middleware(http.HandlerFunc(s.handleListContainers)))
 	mux.Handle("GET /api/containers/stats", verifier.Middleware(http.HandlerFunc(s.handleContainerStats)))
 	mux.Handle("GET /api/containers/{id}", verifier.Middleware(http.HandlerFunc(s.handleInspectContainer)))
@@ -82,7 +87,7 @@ func New(
 	mux.Handle("POST /api/containers/{id}/{action}", verifier.Middleware(http.HandlerFunc(s.handleContainerAction)))
 	mux.Handle("GET /api/docker/df", verifier.Middleware(http.HandlerFunc(s.handleDockerDiskUsage)))
 	mux.Handle("POST /api/docker/prune/images", verifier.Middleware(http.HandlerFunc(s.handleDockerPruneImages)))
-	mux.Handle("GET /ws/logs/{id}", verifier.Middleware(http.HandlerFunc(s.handleWSLogs)))
+	mux.Handle("GET /ws/logs/{id}", verifier.WSMiddleware(http.HandlerFunc(s.handleWSLogs)))
 	mux.Handle("GET /api/alerts", verifier.Middleware(http.HandlerFunc(s.handleAlerts)))
 	mux.Handle("GET /api/ai/status", verifier.Middleware(http.HandlerFunc(s.handleAIStatus)))
 	mux.Handle("POST /api/ai/ask", verifier.Middleware(http.HandlerFunc(s.handleAIAsk)))
@@ -109,6 +114,28 @@ func New(
 // SetAgent attaches an optional read-only Ops agent for POST /api/ai/ask.
 func (s *Server) SetAgent(a ai.Agent) {
 	s.agent = a
+}
+
+// SetAllowedOrigin restricts WebSocket Origin checks to the host of rawURL.
+func (s *Server) SetAllowedOrigin(rawURL string) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		s.allowedOriginHost = ""
+		return
+	}
+	if u, err := url.Parse(rawURL); err == nil && u.Host != "" {
+		s.allowedOriginHost = u.Host
+	}
+}
+
+func (s *Server) wsAcceptOptions() *websocket.AcceptOptions {
+	if s.verifier != nil && s.verifier.DevBypass() {
+		return &websocket.AcceptOptions{InsecureSkipVerify: true}
+	}
+	if s.allowedOriginHost != "" {
+		return &websocket.AcceptOptions{OriginPatterns: []string{s.allowedOriginHost}}
+	}
+	return nil
 }
 
 // Handler returns the underlying HTTP handler (useful for httptest).
@@ -151,6 +178,17 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": user,
 	})
+}
+
+func (s *Server) handleWSToken(w http.ResponseWriter, r *http.Request) {
+	user, _ := auth.UserFromContext(r.Context())
+	ticket, err := s.verifier.IssueWSTicket(user)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to issue ws ticket"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
 }
 
 func (s *Server) immutableStaticMiddleware(next http.Handler) http.Handler {

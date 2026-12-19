@@ -33,10 +33,7 @@ func (s *Server) handleWSLogs(w http.ResponseWriter, r *http.Request) {
 		follow = false
 	}
 
-	// Auth is enforced by Telegram initData HMAC middleware rather than browser cookies.
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: true,
-	})
+	conn, err := websocket.Accept(w, r, s.wsAcceptOptions())
 	if err != nil {
 		s.logger.Debug("ws logs accept failed", "err", err)
 		return

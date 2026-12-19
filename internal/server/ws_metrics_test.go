@@ -138,3 +138,51 @@ func TestServer_MetricsRangeQuery(t *testing.T) {
 		t.Fatalf("expected range=1h in response: %s", rec.Body.String())
 	}
 }
+
+func TestServer_WSTicketAndOriginCheck(t *testing.T) {
+	collector := metrics.NewCollector("/proc", "/", time.Second, 8)
+	collector.CollectOnce()
+
+	verifier := auth.NewVerifier("secret_bot_token", 42, time.Hour, false)
+	srv := New(":0", verifier, collector, nil, nil, nil, nil, nil)
+	srv.SetAllowedOrigin("https://ops.example.com")
+
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// Issue a ticket directly for admin user.
+	ticket, err := verifier.IssueWSTicket(auth.User{ID: 42, FirstName: "Admin"})
+	if err != nil {
+		t.Fatalf("issue ticket: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws/metrics?ticket=" + ticket
+
+	// Disallowed Origin must be rejected before upgrade.
+	_, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": []string{"https://evil.example.com"}},
+	})
+	if err == nil {
+		t.Fatal("expected websocket dial with foreign origin to fail")
+	}
+	if resp != nil && resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for foreign origin, got %d", resp.StatusCode)
+	}
+
+	// Fresh ticket with allowed Origin must succeed.
+	ticket2, err := verifier.IssueWSTicket(auth.User{ID: 42, FirstName: "Admin"})
+	if err != nil {
+		t.Fatalf("issue ticket2: %v", err)
+	}
+	wsURL2 := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws/metrics?ticket=" + ticket2
+	conn, _, err := websocket.Dial(ctx, wsURL2, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": []string{"https://ops.example.com"}},
+	})
+	if err != nil {
+		t.Fatalf("expected websocket dial with allowed origin to succeed: %v", err)
+	}
+	defer conn.CloseNow()
+}

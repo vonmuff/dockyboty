@@ -95,9 +95,11 @@ export function createLogsView(container, { sheet, haptic, toast }) {
     let paused = false;
     let levelFilter = 'all';
     let ws = null;
+    let connectSeq = 0;
     let buffer = [];
 
     function closeStream() {
+        connectSeq++;
         if (ws) {
             ws.close();
             ws = null;
@@ -184,16 +186,26 @@ export function createLogsView(container, { sheet, haptic, toast }) {
         }
     }
 
-    function connectStream() {
+    async function connectStream() {
         closeStream();
         if (!active || !selectedId) return;
 
+        const seq = ++connectSeq;
         buffer = [];
         updateCounters();
         outputEl.innerHTML = `<div class="empty-state" style="color:#9ca3af">Подключение к потоку логов...</div>`;
         scrollBtn.classList.remove('visible');
 
-        const url = buildWSUrl(`/ws/logs/${encodeURIComponent(selectedId)}?tail=150&follow=1`);
+        let url;
+        try {
+            url = await buildWSUrl(`/ws/logs/${encodeURIComponent(selectedId)}?tail=150&follow=1`);
+        } catch (err) {
+            if (seq !== connectSeq) return;
+            outputEl.innerHTML = `<div class="empty-state" style="color:#9ca3af">Не удалось подключиться: ${escapeHtml(err.message)}</div>`;
+            return;
+        }
+        if (seq !== connectSeq || !active || !selectedId) return;
+
         const sock = new WebSocket(url);
         ws = sock;
 

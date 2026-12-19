@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,6 +47,10 @@ type Verifier struct {
 	maxAge    time.Duration
 	devBypass bool
 	now       func() time.Time
+
+	ticketMu  sync.Mutex
+	ticketTTL time.Duration
+	tickets   map[string]wsTicket
 }
 
 // NewVerifier constructs a Verifier. devBypass must only be enabled for local development.

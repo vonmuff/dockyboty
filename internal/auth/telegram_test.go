@@ -162,3 +162,49 @@ func TestVerifier_MiddlewareHeaderAndDevBypass(t *testing.T) {
 		t.Fatalf("expected 200 in dev bypass, got %d", devRec.Code)
 	}
 }
+
+func TestVerifier_WSTicketSingleUseAndExpiry(t *testing.T) {
+	now := time.Unix(1700000100, 0)
+	v := NewVerifier("tok", 999001, time.Hour, false)
+	v.now = func() time.Time { return now }
+	v.ticketTTL = 10 * time.Second
+
+	ticket, err := v.IssueWSTicket(User{ID: 999001, FirstName: "Maxim"})
+	if err != nil || ticket == "" {
+		t.Fatalf("IssueWSTicket failed: %v", err)
+	}
+
+	// First consume via WSMiddleware succeeds.
+	handler := v.WSMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, ok := UserFromContext(r.Context())
+		if !ok || u.ID != 999001 {
+			t.Fatalf("missing user in ws context")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	rec1 := httptest.NewRecorder()
+	handler.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/ws/metrics?ticket="+ticket, nil))
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("expected 200 on first ticket use, got %d", rec1.Code)
+	}
+
+	// Second consume of the same ticket must fail (single-use).
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/ws/metrics?ticket="+ticket, nil))
+	if rec2.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on replayed ticket, got %d", rec2.Code)
+	}
+
+	// Expired ticket must fail.
+	expiredTicket, err := v.IssueWSTicket(User{ID: 999001})
+	if err != nil {
+		t.Fatalf("IssueWSTicket failed: %v", err)
+	}
+	now = now.Add(11 * time.Second)
+	rec3 := httptest.NewRecorder()
+	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/ws/metrics?ticket="+expiredTicket, nil))
+	if rec3.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on expired ticket, got %d", rec3.Code)
+	}
+}
