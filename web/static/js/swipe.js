@@ -1,7 +1,3 @@
-/**
- * 60fps 2-phase tab swipe controller (touch + PC 2-finger trackpad with anti-inertia),
- * matching the exact physics and feel of spotyboty.
- */
 export function createTabSwipeController(viewport, {
     getActiveIndex,
     getTabCount,
@@ -96,7 +92,7 @@ export function createTabSwipeController(viewport, {
         }, 155);
     }
 
-    // ===== Mobile Touch Swipe =====
+    // Touch swipe
     document.addEventListener('touchstart', (e) => {
         if (isBlocked?.() || e.touches.length !== 1) return;
         if (e.target?.closest?.('.app-header, input, select, textarea, button, .filter-row, .sheet-backdrop.open')) return;
@@ -171,7 +167,7 @@ export function createTabSwipeController(viewport, {
     document.addEventListener('touchend', endTouchSwipe);
     document.addEventListener('touchcancel', endTouchSwipe);
 
-    // ===== PC Two-Finger Trackpad Horizontal Swipe (wheel + anti-inertia) =====
+    // Trackpad horizontal swipe (with inertia suppression)
     window.addEventListener('wheel', (e) => {
         if (e.ctrlKey) return;
 

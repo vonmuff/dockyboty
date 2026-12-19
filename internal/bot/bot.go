@@ -14,16 +14,10 @@ import (
 	"time"
 )
 
-// StatusProvider returns a formatted HTML summary for the /status bot command.
 type StatusProvider func(ctx context.Context) string
-
-// AnalyzeProvider runs AI log diagnosis for a container name or ID and returns HTML text.
 type AnalyzeProvider func(ctx context.Context, target string) string
-
-// AskProvider runs the read-only Ops agent for a free-form question and returns HTML text.
 type AskProvider func(ctx context.Context, question string) string
 
-// Bot is a lightweight Telegram Bot API client using stdlib net/http.
 type Bot struct {
 	token           string
 	adminID         int64
@@ -38,7 +32,6 @@ type Bot struct {
 	logger          *slog.Logger
 }
 
-// New creates a Telegram Bot bound strictly to adminID.
 func New(token string, adminID int64, webAppURL string, statusProvider StatusProvider, logger *slog.Logger) *Bot {
 	if logger == nil {
 		logger = slog.Default()
@@ -56,17 +49,14 @@ func New(token string, adminID int64, webAppURL string, statusProvider StatusPro
 	}
 }
 
-// SetAnalyzeProvider attaches an optional handler for the /analyze <container> command.
 func (b *Bot) SetAnalyzeProvider(p AnalyzeProvider) {
 	b.analyzeProvider = p
 }
 
-// SetAskProvider attaches an optional handler for the /ask <question> command.
 func (b *Bot) SetAskProvider(p AskProvider) {
 	b.askProvider = p
 }
 
-// Run starts long polling for incoming Telegram messages until ctx is canceled.
 func (b *Bot) Run(ctx context.Context) {
 	if b.token == "" || b.adminID == 0 {
 		b.logger.Info("telegram bot disabled (missing token or ADMIN_ID)")
@@ -134,7 +124,6 @@ func (b *Bot) dispatchUpdate(ctx context.Context, wg *sync.WaitGroup, upd update
 	}()
 }
 
-// SendAlert sends a proactive HTML-formatted notification to ADMIN_ID.
 func (b *Bot) SendAlert(ctx context.Context, text string) error {
 	if b.token == "" || b.adminID == 0 {
 		b.logger.Info("alert (telegram disabled)", "text", text)
@@ -336,7 +325,6 @@ func (b *Bot) sendMessage(ctx context.Context, chatID int64, text string, replyM
 	return nil
 }
 
-// EscapeHTML safely escapes dynamic values inserted into HTML Telegram messages.
 func EscapeHTML(s string) string {
 	return html.EscapeString(s)
 }

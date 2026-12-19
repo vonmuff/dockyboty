@@ -22,7 +22,6 @@ import (
 	"dockyboty/internal/metrics"
 )
 
-// Server serves the Mini App static files, REST API, and WebSocket streams.
 type Server struct {
 	httpServer     *http.Server
 	logger         *slog.Logger
@@ -42,7 +41,6 @@ type Server struct {
 	statsCache        *containerStatsCache
 }
 
-// New constructs the HTTP server with explicit dependencies.
 func New(
 	addr string,
 	verifier *auth.Verifier,
@@ -111,12 +109,10 @@ func New(
 	return s
 }
 
-// SetAgent attaches an optional read-only Ops agent for POST /api/ai/ask.
 func (s *Server) SetAgent(a ai.Agent) {
 	s.agent = a
 }
 
-// SetAllowedOrigin restricts WebSocket Origin checks to the host of rawURL.
 func (s *Server) SetAllowedOrigin(rawURL string) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
@@ -138,12 +134,10 @@ func (s *Server) wsAcceptOptions() *websocket.AcceptOptions {
 	return nil
 }
 
-// Handler returns the underlying HTTP handler (useful for httptest).
 func (s *Server) Handler() http.Handler {
 	return s.httpServer.Handler
 }
 
-// Run starts the HTTP server and shuts it down gracefully when ctx is canceled.
 func (s *Server) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {

@@ -305,7 +305,7 @@ html.theme-transitioning *::after {
     display: none;
 }
 
-/* Viewport & 2-phase Swipe (spotyboty physics) */
+/* Viewport & tab swipe */
 .viewport {
     position: relative;
     max-width: 680px;

@@ -24,7 +24,6 @@ var (
 	ErrForbiddenUser   = errors.New("user is not authorized")
 )
 
-// User represents the authenticated Telegram user extracted from initData.
 type User struct {
 	ID        int64  `json:"id"`
 	FirstName string `json:"first_name"`
@@ -34,13 +33,11 @@ type User struct {
 
 type userContextKey struct{}
 
-// UserFromContext returns the authenticated user stored in ctx, if any.
 func UserFromContext(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userContextKey{}).(User)
 	return u, ok
 }
 
-// Verifier validates Telegram Mini App initData payloads and enforces ADMIN_ID.
 type Verifier struct {
 	botToken  string
 	adminID   int64
@@ -53,7 +50,6 @@ type Verifier struct {
 	tickets   map[string]wsTicket
 }
 
-// NewVerifier constructs a Verifier. devBypass must only be enabled for local development.
 func NewVerifier(botToken string, adminID int64, maxAge time.Duration, devBypass bool) *Verifier {
 	if maxAge <= 0 {
 		maxAge = 24 * time.Hour
@@ -67,7 +63,6 @@ func NewVerifier(botToken string, adminID int64, maxAge time.Duration, devBypass
 	}
 }
 
-// Verify validates raw Telegram WebApp initData and returns the authenticated User.
 func (v *Verifier) Verify(initData string) (User, error) {
 	if v.devBypass {
 		id := v.adminID

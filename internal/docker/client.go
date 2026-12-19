@@ -17,14 +17,12 @@ import (
 	"time"
 )
 
-// UnixClient communicates directly with the Docker Engine API over a Unix domain socket.
 type UnixClient struct {
 	baseURL      string
 	apiClient    *http.Client
 	streamClient *http.Client
 }
 
-// NewClient creates a Docker Engine API client backed by the given Unix socket path.
 func NewClient(socketPath string) *UnixClient {
 	if socketPath == "" {
 		socketPath = "/var/run/docker.sock"
@@ -71,7 +69,6 @@ func validateID(id string) error {
 	return nil
 }
 
-// ListContainers returns all containers (running and stopped).
 func (c *UnixClient) ListContainers(ctx context.Context) ([]Container, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/containers/json?all=1", nil)
 	if err != nil {
@@ -212,7 +209,6 @@ func (c *UnixClient) inspectRaw(ctx context.Context, id string) (rawInspect, err
 	return raw, nil
 }
 
-// InspectContainer returns detailed state and metadata for a single container.
 func (c *UnixClient) InspectContainer(ctx context.Context, id string) (ContainerDetail, error) {
 	raw, err := c.inspectRaw(ctx, id)
 	if err != nil {
@@ -346,7 +342,6 @@ func (c *UnixClient) StopContainer(ctx context.Context, id string) error {
 	return c.postAction(ctx, id, "stop?t=10")
 }
 
-// RestartContainer restarts a container.
 func (c *UnixClient) RestartContainer(ctx context.Context, id string) error {
 	return c.postAction(ctx, id, "restart?t=10")
 }
@@ -590,7 +585,6 @@ func shortID(id string) string {
 	return id
 }
 
-// DiskUsage fetches Docker storage usage from GET /system/df.
 func (c *UnixClient) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/system/df", nil)
 	if err != nil {
@@ -663,7 +657,6 @@ func (c *UnixClient) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	return out, nil
 }
 
-// PruneImages removes all unused Docker images (not referenced by any container).
 func (c *UnixClient) PruneImages(ctx context.Context) (PruneResult, error) {
 	filters := url.QueryEscape(`{"dangling":["false"]}`)
 	endpoint := c.baseURL + "/images/prune?filters=" + filters

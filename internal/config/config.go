@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// Config holds all runtime settings loaded from environment variables.
 type Config struct {
 	ListenAddr string
 
@@ -44,7 +43,6 @@ func Load() (Config, error) {
 	return LoadFromLookup(os.LookupEnv)
 }
 
-// LoadFromLookup parses Config using the provided env lookup function (useful for tests).
 func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
 		ListenAddr:         getString(lookup, "LISTEN_ADDR", ":8080"),
@@ -109,7 +107,6 @@ func LoadFromLookup(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
-// Validate checks required settings and sane numeric ranges.
 func (c Config) Validate() error {
 	if !c.DevAuthBypass {
 		if c.BotToken == "" {

@@ -21,12 +21,10 @@ type wsTicket struct {
 	expiresAt time.Time
 }
 
-// DevBypass reports whether local auth bypass is enabled.
 func (v *Verifier) DevBypass() bool {
 	return v.devBypass
 }
 
-// IssueWSTicket creates a short-lived, single-use token for WebSocket handshakes.
 func (v *Verifier) IssueWSTicket(user User) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -72,7 +70,6 @@ func (v *Verifier) IssueWSTicket(user User) (string, error) {
 	return token, nil
 }
 
-// ConsumeWSTicket validates and invalidates a single-use WebSocket ticket.
 func (v *Verifier) ConsumeWSTicket(token string) (User, error) {
 	if v.devBypass {
 		return v.Verify("")
@@ -102,7 +99,6 @@ func (v *Verifier) ConsumeWSTicket(token string) (User, error) {
 	return entry.user, nil
 }
 
-// WSMiddleware authenticates WebSocket upgrades via single-use ?ticket= or Telegram initData.
 func (v *Verifier) WSMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var (

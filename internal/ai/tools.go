@@ -12,10 +12,8 @@ import (
 	"dockyboty/internal/metrics"
 )
 
-// ToolHandler executes a single read-only agent tool and returns a compact JSON/text payload.
 type ToolHandler func(ctx context.Context, args json.RawMessage) (string, error)
 
-// Tool describes an OpenAI-compatible function tool exposed to the Ops agent.
 type Tool struct {
 	Name        string
 	Description string
@@ -23,14 +21,12 @@ type Tool struct {
 	Execute     ToolHandler
 }
 
-// OpsDeps provides strictly read-only access to host metrics, Docker, and alerts.
 type OpsDeps struct {
 	Metrics   metrics.Provider
 	Docker    docker.Client
 	GetAlerts func() any
 }
 
-// NewOpsTools builds the 5 read-only tools available to the Ops agent.
 func NewOpsTools(deps OpsDeps) []Tool {
 	return []Tool{
 		{

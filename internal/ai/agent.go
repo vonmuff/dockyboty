@@ -21,12 +21,10 @@ const agentSystemPrompt = `Ты — встроенный read-only Ops-аген�
 - У тебя только права чтения: ты не можешь перезапускать, останавливать или изменять контейнеры, но можешь предложить конкретный шаг пользователю.
 - Пиши компактно (удобно читать с телефона): короткий вывод, ключевые факты/цифры и при необходимости 1–3 конкретных рекомендации. Без воды и без markdown-таблиц.`
 
-// Agent answers free-form operational questions by calling read-only server tools.
 type Agent interface {
 	Ask(ctx context.Context, question string) (AgentAnswer, error)
 }
 
-// AgentAnswer contains the agent's final response and metadata about tools it invoked.
 type AgentAnswer struct {
 	Answer    string   `json:"answer"`
 	ToolsUsed []string `json:"tools_used"`
@@ -34,7 +32,6 @@ type AgentAnswer struct {
 	Model     string   `json:"model"`
 }
 
-// OpenAIAgent implements a bounded multi-step tool-calling loop over any OpenAI-compatible API.
 type OpenAIAgent struct {
 	apiURL     string
 	apiKey     string
@@ -45,7 +42,6 @@ type OpenAIAgent struct {
 	toolByName map[string]Tool
 }
 
-// NewAgent creates a read-only Ops agent with explicit tools and a 5-step safety cap.
 func NewAgent(apiURL, apiKey, model string, timeout time.Duration, tools []Tool) *OpenAIAgent {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
@@ -111,7 +107,6 @@ type agentChatResponse struct {
 	} `json:"error,omitempty"`
 }
 
-// Ask runs the bounded tool-calling loop and returns the agent's final answer.
 func (a *OpenAIAgent) Ask(ctx context.Context, question string) (AgentAnswer, error) {
 	question = strings.TrimSpace(question)
 	if question == "" {

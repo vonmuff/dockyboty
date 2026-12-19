@@ -43,7 +43,7 @@ export function createSheet({ haptic } = {}) {
         if (e.key === 'Escape' && isOpen) close();
     });
 
-    // ===== 1. Mobile 60fps swipe-down anywhere on sheet panel =====
+    // Touch swipe-down to close
     let swipeStartY = 0;
     let swipeStartX = 0;
     let swipeStartTime = 0;
@@ -126,7 +126,7 @@ export function createSheet({ haptic } = {}) {
     panel.addEventListener('touchend', endTouchSwipe);
     panel.addEventListener('touchcancel', endTouchSwipe);
 
-    // ===== 2. PC mouse drag down on handle/header =====
+    // Mouse drag down on handle/header
     let mouseDragging = false;
     let mouseStartY = 0;
     let mouseStartTime = 0;
@@ -161,7 +161,7 @@ export function createSheet({ haptic } = {}) {
         }
     });
 
-    // ===== 3. PC 2-finger trackpad / mouse wheel swipe-down (spotyboty physics) =====
+    // Trackpad / wheel swipe-down
     let wheelDevice = null;
     let wheelDeviceAt = 0;
     let wheelAccumY = 0;

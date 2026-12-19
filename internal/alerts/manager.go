@@ -24,7 +24,6 @@ const (
 	hysteresisMargin = 8.0
 )
 
-// Alert represents a triggered operational event kept in memory and sent to Telegram.
 type Alert struct {
 	ID        string `json:"id"`
 	Key       string `json:"key"`
@@ -35,7 +34,6 @@ type Alert struct {
 	Timestamp int64  `json:"ts"`
 }
 
-// RulesConfig describes active alert thresholds exposed to the UI.
 type RulesConfig struct {
 	RAMThreshold  float64  `json:"ram_threshold"`
 	DiskThreshold float64  `json:"disk_threshold"`
@@ -44,19 +42,16 @@ type RulesConfig struct {
 	SSLWarnDays   int      `json:"ssl_warn_days"`
 }
 
-// Notifier delivers alert text to the administrator (implemented by internal/bot).
 type Notifier interface {
 	SendAlert(ctx context.Context, text string) error
 }
 
-// Provider exposes read-only alert history and rule state to the HTTP server.
 type Provider interface {
 	List() []Alert
 	SSLStatuses() []SSLStatus
 	Rules() RulesConfig
 }
 
-// Manager monitors host metrics, Docker events, and SSL certificates with cooldown deduplication.
 type Manager struct {
 	rules    RulesConfig
 	cooldown time.Duration
@@ -79,7 +74,6 @@ type Manager struct {
 	sslState []SSLStatus
 }
 
-// NewManager creates an alerts Manager with explicit dependencies.
 func NewManager(
 	ramThreshold, diskThreshold float64,
 	cooldown time.Duration,
@@ -119,14 +113,12 @@ func NewManager(
 	}
 }
 
-// SetAnalyzer attaches an optional AI analyzer used to enrich crash/OOM alerts.
 func (m *Manager) SetAnalyzer(a ai.Analyzer) {
 	m.mu.Lock()
 	m.analyzer = a
 	m.mu.Unlock()
 }
 
-// Run starts background watchers for metrics, Docker events, and SSL expiry until ctx is canceled.
 func (m *Manager) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 
@@ -169,7 +161,6 @@ func (m *Manager) List() []Alert {
 	return out
 }
 
-// SSLStatuses returns the latest certificate check results.
 func (m *Manager) SSLStatuses() []SSLStatus {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -179,7 +170,6 @@ func (m *Manager) SSLStatuses() []SSLStatus {
 	return out
 }
 
-// Rules returns active alert thresholds.
 func (m *Manager) Rules() RulesConfig {
 	return m.rules
 }

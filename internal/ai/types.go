@@ -7,12 +7,10 @@ import (
 	"dockyboty/internal/docker"
 )
 
-// Analyzer diagnoses container logs and runtime metadata using an LLM or mock backend.
 type Analyzer interface {
 	AnalyzeLogs(ctx context.Context, req LogRequest) (Diagnosis, error)
 }
 
-// LogRequest carries container runtime facts and recent log lines for triage.
 type LogRequest struct {
 	ContainerName string
 	Image         string
@@ -26,7 +24,6 @@ type LogRequest struct {
 	Lines         []string
 }
 
-// Diagnosis is the structured triage result returned to the UI or Telegram bot.
 type Diagnosis struct {
 	Severity  string   `json:"severity"`   // "ok", "warning", "critical"
 	Summary   string   `json:"summary"`    // concise human explanation
