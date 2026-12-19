@@ -3,6 +3,7 @@ package ai
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestSanitizeLine_MasksSecrets(t *testing.T) {
@@ -67,5 +68,20 @@ func TestSanitizeLines_LimitsTailAndBytes(t *testing.T) {
 	gotMasked := SanitizeLines(secretLines, 10, 1024)
 	if len(gotMasked) != 1 || strings.Contains(gotMasked[0], "topsecret") {
 		t.Fatalf("secret leaked: %#v", gotMasked)
+	}
+}
+
+func TestSanitizeLines_PreservesValidUTF8OnTruncate(t *testing.T) {
+	// Each Cyrillic rune is 2 bytes; cutting at odd byte budget must not split a rune.
+	line := "Ошибка подключения к базе данных"
+	got := SanitizeLines([]string{line}, 10, 9)
+	if len(got) != 1 {
+		t.Fatalf("expected 1 line, got %d", len(got))
+	}
+	if !utf8.ValidString(got[0]) {
+		t.Fatalf("truncated line is invalid UTF-8: %q", got[0])
+	}
+	if len(got[0]) > 9 {
+		t.Fatalf("truncated line exceeds budget: %d bytes", len(got[0]))
 	}
 }

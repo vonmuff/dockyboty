@@ -316,29 +316,9 @@ func (m *Manager) sendCrashDiagnosis(parentCtx context.Context, analyzer ai.Anal
 		detail.Name = fallbackName
 	}
 
-	logCtx, logCancel := context.WithTimeout(diagCtx, 5*time.Second)
-	linesCh, errCh := m.docker.StreamLogs(logCtx, containerID, 60, false)
-	var lines []string
-	for l := range linesCh {
-		if l.Message != "" {
-			lines = append(lines, l.Message)
-		}
-	}
-	<-errCh
-	logCancel()
+	lines, _ := ai.FetchLogLines(diagCtx, m.docker, containerID, 60)
 
-	diag, err := analyzer.AnalyzeLogs(diagCtx, ai.LogRequest{
-		ContainerName: detail.Name,
-		Image:         detail.Image,
-		State:         detail.State,
-		Status:        detail.Status,
-		Health:        detail.Health,
-		ExitCode:      detail.ExitCode,
-		OOMKilled:     detail.OOMKilled,
-		RestartCount:  detail.RestartCount,
-		MemoryLimit:   detail.MemoryLimit,
-		Lines:         lines,
-	})
+	diag, err := analyzer.AnalyzeLogs(diagCtx, ai.LogRequestFromDetail(detail, lines))
 	if err != nil {
 		m.logger.Warn("crash ai diagnosis failed", "container", detail.Name, "err", err)
 		return

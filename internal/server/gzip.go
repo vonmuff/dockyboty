@@ -69,6 +69,10 @@ func (g *gzipResponseWriter) Write(p []byte) (int, error) {
 	return g.ResponseWriter.Write(p)
 }
 
+func (g *gzipResponseWriter) Unwrap() http.ResponseWriter {
+	return g.ResponseWriter
+}
+
 func (g *gzipResponseWriter) Close() {
 	if g.gz != nil {
 		_ = g.gz.Close()

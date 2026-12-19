@@ -13,11 +13,10 @@ import (
 type containerStatsCache struct {
 	ttl time.Duration
 
-	mu        sync.Mutex
-	cachedAt  time.Time
-	data      map[string]docker.ContainerStats
-	inFlight  chan struct{}
-	lastError error
+	mu       sync.Mutex
+	cachedAt time.Time
+	data     map[string]docker.ContainerStats
+	inFlight chan struct{}
 }
 
 func newContainerStatsCache(ttl time.Duration) *containerStatsCache {
@@ -63,7 +62,6 @@ func (c *containerStatsCache) getOrFetch(ctx context.Context, fetch func(context
 			c.data = res
 			c.cachedAt = time.Now()
 		}
-		c.lastError = err
 		c.inFlight = nil
 		close(waitCh)
 		out := copyStatsMap(res)

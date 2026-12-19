@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,6 +34,7 @@ type Bot struct {
 	statusProvider  StatusProvider
 	analyzeProvider AnalyzeProvider
 	askProvider     AskProvider
+	sem             chan struct{}
 	logger          *slog.Logger
 }
 
@@ -49,6 +51,7 @@ func New(token string, adminID int64, webAppURL string, statusProvider StatusPro
 		httpClient:     &http.Client{Timeout: 10 * time.Second},
 		pollClient:     &http.Client{Timeout: 35 * time.Second},
 		statusProvider: statusProvider,
+		sem:            make(chan struct{}, 4),
 		logger:         logger,
 	}
 }
@@ -71,8 +74,12 @@ func (b *Bot) Run(ctx context.Context) {
 	}
 
 	b.logger.Info("telegram bot polling started", "admin_id", b.adminID)
-	var offset int64
-	backoff := 2 * time.Second
+	var (
+		offset  int64
+		backoff = 2 * time.Second
+		wg      sync.WaitGroup
+	)
+	defer wg.Wait()
 
 	for {
 		if ctx.Err() != nil {
@@ -101,9 +108,30 @@ func (b *Bot) Run(ctx context.Context) {
 			if upd.UpdateID >= offset {
 				offset = upd.UpdateID + 1
 			}
-			b.handleUpdate(ctx, upd)
+			b.dispatchUpdate(ctx, &wg, upd)
 		}
 	}
+}
+
+func (b *Bot) dispatchUpdate(ctx context.Context, wg *sync.WaitGroup, upd update) {
+	if upd.Message == nil || upd.Message.From == nil || upd.Message.From.ID != b.adminID {
+		return
+	}
+	if b.sem == nil {
+		b.handleUpdate(ctx, upd)
+		return
+	}
+	select {
+	case b.sem <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer func() { <-b.sem }()
+		b.handleUpdate(ctx, upd)
+	}()
 }
 
 // SendAlert sends a proactive HTML-formatted notification to ADMIN_ID.

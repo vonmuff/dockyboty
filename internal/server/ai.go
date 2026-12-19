@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"dockyboty/internal/ai"
 )
@@ -47,8 +48,8 @@ func (s *Server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "question is required"})
 		return
 	}
-	if len(question) > 1000 {
-		question = question[:1000]
+	if utf8.RuneCountInString(question) > 1000 {
+		question = string([]rune(question)[:1000])
 	}
 
 	askCtx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
@@ -84,43 +85,15 @@ func (s *Server) handleAnalyzeContainer(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	detail, err := s.docker.InspectContainer(r.Context(), id)
+	logReq, err := ai.BuildLogRequest(r.Context(), s.docker, id, body.Lines, ai.DefaultMaxLines)
 	if err != nil {
 		writeDockerErr(w, err)
 		return
 	}
 
-	lines := body.Lines
-	if len(lines) == 0 {
-		logCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		linesCh, errCh := s.docker.StreamLogs(logCtx, id, ai.DefaultMaxLines, false)
-		for l := range linesCh {
-			if l.Message != "" {
-				lines = append(lines, l.Message)
-			}
-		}
-		if streamErr := <-errCh; streamErr != nil && len(lines) == 0 {
-			cancel()
-			writeDockerErr(w, streamErr)
-			return
-		}
-		cancel()
-	}
-
-	diag, err := s.ai.AnalyzeLogs(r.Context(), ai.LogRequest{
-		ContainerName: detail.Name,
-		Image:         detail.Image,
-		State:         detail.State,
-		Status:        detail.Status,
-		Health:        detail.Health,
-		ExitCode:      detail.ExitCode,
-		OOMKilled:     detail.OOMKilled,
-		RestartCount:  detail.RestartCount,
-		MemoryLimit:   detail.MemoryLimit,
-		Lines:         lines,
-	})
+	diag, err := s.ai.AnalyzeLogs(r.Context(), logReq)
 	if err != nil {
-		s.logger.Warn("ai log analysis failed", "container", detail.Name, "err", err)
+		s.logger.Warn("ai log analysis failed", "container", logReq.ContainerName, "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}

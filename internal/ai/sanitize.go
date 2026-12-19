@@ -3,6 +3,7 @@ package ai
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -53,7 +54,7 @@ func SanitizeLines(lines []string, maxLines, maxBytes int) []string {
 			continue
 		}
 		if len(cleaned) > maxBytes {
-			cleaned = cleaned[:maxBytes]
+			cleaned = truncateUTF8Bytes(cleaned, maxBytes)
 		}
 		added := len(cleaned) + 1 // newline budget
 		if totalBytes+added > maxBytes && len(rev) > 0 {
@@ -68,4 +69,18 @@ func SanitizeLines(lines []string, maxLines, maxBytes int) []string {
 		rev[i], rev[j] = rev[j], rev[i]
 	}
 	return rev
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	i := maxBytes
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return s[:i]
 }

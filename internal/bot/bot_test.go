@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestBot_WhitelistAndCommands(t *testing.T) {
@@ -131,4 +132,56 @@ func TestBot_WhitelistAndCommands(t *testing.T) {
 	if len(sent) != 6 || int64(sent[5]["chat_id"].(float64)) != 42 {
 		t.Fatalf("unexpected SendAlert payload: %+v", sent[5])
 	}
+}
+
+func TestBot_DispatchUpdateIsNonBlocking(t *testing.T) {
+	statusDone := make(chan struct{}, 1)
+	releaseAsk := make(chan struct{})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /botTEST_TOKEN/sendMessage", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if text, _ := body["text"].(string); strings.Contains(text, "FastStatus") {
+			select {
+			case statusDone <- struct{}{}:
+			default:
+			}
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	b := New("TEST_TOKEN", 42, "", func(_ context.Context) string {
+		return "FastStatus"
+	}, nil)
+	b.baseURL = ts.URL
+	b.httpClient = ts.Client()
+	b.SetAskProvider(func(_ context.Context, _ string) string {
+		<-releaseAsk
+		return "SlowAnswer"
+	})
+
+	var wg sync.WaitGroup
+	ctx := context.Background()
+	b.dispatchUpdate(ctx, &wg, update{
+		UpdateID: 1,
+		Message:  &message{From: &user{ID: 42}, Chat: chat{ID: 42}, Text: "/ask slow"},
+	})
+	b.dispatchUpdate(ctx, &wg, update{
+		UpdateID: 2,
+		Message:  &message{From: &user{ID: 42}, Chat: chat{ID: 42}, Text: "/status"},
+	})
+
+	select {
+	case <-statusDone:
+	case <-time.After(2 * time.Second):
+		close(releaseAsk)
+		t.Fatal("/status was blocked by slow /ask command")
+	}
+
+	close(releaseAsk)
+	wg.Wait()
 }

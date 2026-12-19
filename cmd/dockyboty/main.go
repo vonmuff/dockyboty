@@ -176,40 +176,18 @@ func formatContainerAnalysis(ctx context.Context, d docker.Client, analyzer ai.A
 		return fmt.Sprintf("Контейнер <code>%s</code> не найден.", bot.EscapeHTML(target))
 	}
 
-	detail, err := d.InspectContainer(opCtx, matchedID)
+	logReq, err := ai.BuildLogRequest(opCtx, d, matchedID, nil, ai.DefaultMaxLines)
 	if err != nil {
 		return fmt.Sprintf("Ошибка inspect: <code>%s</code>", bot.EscapeHTML(err.Error()))
 	}
 
-	logCtx, logCancel := context.WithTimeout(opCtx, 5*time.Second)
-	linesCh, errCh := d.StreamLogs(logCtx, matchedID, ai.DefaultMaxLines, false)
-	var lines []string
-	for l := range linesCh {
-		if l.Message != "" {
-			lines = append(lines, l.Message)
-		}
-	}
-	<-errCh
-	logCancel()
-
-	diag, err := analyzer.AnalyzeLogs(opCtx, ai.LogRequest{
-		ContainerName: detail.Name,
-		Image:         detail.Image,
-		State:         detail.State,
-		Status:        detail.Status,
-		Health:        detail.Health,
-		ExitCode:      detail.ExitCode,
-		OOMKilled:     detail.OOMKilled,
-		RestartCount:  detail.RestartCount,
-		MemoryLimit:   detail.MemoryLimit,
-		Lines:         lines,
-	})
+	diag, err := analyzer.AnalyzeLogs(opCtx, logReq)
 	if err != nil {
 		return fmt.Sprintf("Ошибка AI-разбора: <code>%s</code>", bot.EscapeHTML(err.Error()))
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "🔍 <b>Разбор: %s</b>\n%s", bot.EscapeHTML(detail.Name), bot.EscapeHTML(diag.Summary))
+	fmt.Fprintf(&b, "🔍 <b>Разбор: %s</b>\n%s", bot.EscapeHTML(logReq.ContainerName), bot.EscapeHTML(diag.Summary))
 	if diag.RootCause != "" {
 		fmt.Fprintf(&b, "\n\n<b>Причина:</b>\n<code>%s</code>", bot.EscapeHTML(diag.RootCause))
 	}
