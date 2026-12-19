@@ -9,8 +9,8 @@ Built as a single static Go binary (`CGO_ENABLED=0`) with embedded frontend asse
 - **Host metrics**: CPU, RAM, swap, load average, disk usage, and network RX/TX read from `/proc` and `statfs`. Streamed over `/ws/metrics` with an in-memory ring buffer (live + 24h history).
 - **Docker**: talks directly to `/var/run/docker.sock` over HTTP. List containers, inspect, stats, start/stop/restart, disk usage (`df`), prune unused images, and live log streaming (`/ws/logs/{id}`).
 - **Alerts**: container crash/OOM notifications via Docker events, RAM/disk thresholds with hysteresis, TLS certificate expiry checks, and cooldown deduplication.
-- **Auth**: Telegram bot only responds to `ADMIN_ID`. REST endpoints verify `Telegram.WebApp.initData` (HMAC-SHA256); WebSockets use single-use tickets (`POST /api/ws-token`) and `Origin` checks.
-- **Optional AI helpers** (enabled when `AI_API_KEY` is set): container log triage (`/analyze <name>` or from the UI) and a read-only Q&A command (`/ask <question>`).
+- **Auth**: Telegram chat is one-way (alerts to `ADMIN_ID` + Mini App menu button). REST endpoints verify `Telegram.WebApp.initData` (HMAC-SHA256); WebSockets use single-use tickets (`POST /api/ws-token`) and `Origin` checks.
+- **Optional AI helpers** (enabled when `AI_API_KEY` is set): container log triage and a read-only Ops assistant inside the Mini App (plus crash summaries in alerts).
 
 ## Local development
 

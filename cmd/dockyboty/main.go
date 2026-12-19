@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -75,21 +74,14 @@ func main() {
 		aiAnalyzer = ai.NewCachedAnalyzer(ai.NewMockAnalyzer(), 15*time.Minute, 32)
 	}
 
-	tgBot := bot.New(
-		cfg.BotToken,
-		cfg.AdminID,
-		cfg.WebAppURL,
-		func(statusCtx context.Context) string {
-			return formatStatusSummary(statusCtx, collector, dockerClient)
-		},
-		logger,
-	)
-	if aiAnalyzer != nil {
-		tgBot.SetAnalyzeProvider(func(analyzeCtx context.Context, target string) string {
-			return formatContainerAnalysis(analyzeCtx, dockerClient, aiAnalyzer, target)
-		})
-	}
-	go tgBot.Run(ctx)
+	tgBot := bot.New(cfg.BotToken, cfg.AdminID, cfg.WebAppURL, logger)
+	go func() {
+		menuCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := tgBot.SetupMenuButton(menuCtx); err != nil {
+			logger.Warn("failed to set telegram menu button", "err", err)
+		}
+	}()
 
 	alertsMgr := alerts.NewManager(
 		cfg.AlertRAMThreshold,
@@ -125,11 +117,6 @@ func main() {
 	} else if cfg.MockDocker {
 		opsAgent = ai.NewMockAgent(opsTools)
 	}
-	if opsAgent != nil {
-		tgBot.SetAskProvider(func(askCtx context.Context, question string) string {
-			return formatAgentAnswer(askCtx, opsAgent, question)
-		})
-	}
 
 	verifier := auth.NewVerifier(cfg.BotToken, cfg.AdminID, cfg.AuthMaxAge, cfg.DevAuthBypass)
 	srv := server.New(cfg.ListenAddr, verifier, collector, dockerClient, alertsMgr, aiAnalyzer, staticFS, logger)
@@ -145,122 +132,6 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("dockyboty stopped cleanly")
-}
-
-func formatAgentAnswer(ctx context.Context, agent ai.Agent, question string) string {
-	askCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
-	defer cancel()
-
-	res, err := agent.Ask(askCtx, question)
-	if err != nil {
-		return fmt.Sprintf("Ошибка Ops-агента: <code>%s</code>", bot.EscapeHTML(err.Error()))
-	}
-
-	var b strings.Builder
-	b.WriteString(bot.EscapeHTML(res.Answer))
-	if len(res.ToolsUsed) > 0 {
-		fmt.Fprintf(&b, "\n\n<i>Инструменты: %s</i>", bot.EscapeHTML(strings.Join(res.ToolsUsed, ", ")))
-	}
-	return b.String()
-}
-
-func formatContainerAnalysis(ctx context.Context, d docker.Client, analyzer ai.Analyzer, target string) string {
-	opCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-
-	containers, err := d.ListContainers(opCtx)
-	if err != nil {
-		return fmt.Sprintf("Не удалось получить список контейнеров: <code>%s</code>", bot.EscapeHTML(err.Error()))
-	}
-
-	var matchedID string
-	for _, c := range containers {
-		if c.Name == target || c.ID == target || c.ShortID == target {
-			matchedID = c.ID
-			break
-		}
-	}
-	if matchedID == "" {
-		return fmt.Sprintf("Контейнер <code>%s</code> не найден.", bot.EscapeHTML(target))
-	}
-
-	logReq, err := ai.BuildLogRequest(opCtx, d, matchedID, nil, ai.DefaultMaxLines)
-	if err != nil {
-		return fmt.Sprintf("Ошибка inspect: <code>%s</code>", bot.EscapeHTML(err.Error()))
-	}
-
-	diag, err := analyzer.AnalyzeLogs(opCtx, logReq)
-	if err != nil {
-		return fmt.Sprintf("Ошибка AI-разбора: <code>%s</code>", bot.EscapeHTML(err.Error()))
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "🔍 <b>Разбор: %s</b>\n%s", bot.EscapeHTML(logReq.ContainerName), bot.EscapeHTML(diag.Summary))
-	if diag.RootCause != "" {
-		fmt.Fprintf(&b, "\n\n<b>Причина:</b>\n<code>%s</code>", bot.EscapeHTML(diag.RootCause))
-	}
-	if len(diag.Actions) > 0 {
-		b.WriteString("\n\n<b>Что проверить:</b>")
-		for _, step := range diag.Actions {
-			fmt.Fprintf(&b, "\n• %s", bot.EscapeHTML(step))
-		}
-	}
-	return b.String()
-}
-
-func formatStatusSummary(ctx context.Context, m metrics.Provider, d docker.Client) string {
-	var b strings.Builder
-	b.WriteString("<b>DockyBoty · Статус</b>\n")
-
-	if snap, ok := m.Latest(); ok {
-		fmt.Fprintf(&b, "\n<b>Хост:</b> <code>%s</code>\n", bot.EscapeHTML(snap.Hostname))
-		fmt.Fprintf(&b, "CPU: <code>%.1f%%</code> (%d vCPU, load %.2f)\n", snap.CPUPercent, snap.CPUCores, snap.Load1)
-		fmt.Fprintf(&b, "RAM: <code>%.1f%%</code> (%s / %s)\n", snap.MemPercent, formatBytes(snap.MemUsed), formatBytes(snap.MemTotal))
-		fmt.Fprintf(&b, "Disk: <code>%.1f%%</code> (%s / %s)\n", snap.DiskPercent, formatBytes(snap.DiskUsed), formatBytes(snap.DiskTotal))
-		fmt.Fprintf(&b, "Uptime: <code>%s</code>\n", formatUptime(snap.UptimeSec))
-	} else {
-		b.WriteString("\nМетрики ещё собираются...\n")
-	}
-
-	if d != nil {
-		list, err := d.ListContainers(ctx)
-		if err != nil {
-			fmt.Fprintf(&b, "\nDocker: ошибка (%s)", bot.EscapeHTML(err.Error()))
-		} else {
-			running := 0
-			for _, c := range list {
-				if c.State == "running" {
-					running++
-				}
-			}
-			fmt.Fprintf(&b, "\n<b>Docker:</b> <code>%d/%d</code> running", running, len(list))
-		}
-	}
-
-	return b.String()
-}
-
-func formatBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
-}
-
-func formatUptime(sec uint64) string {
-	days := sec / 86400
-	hours := (sec % 86400) / 3600
-	mins := (sec % 3600) / 60
-	if days > 0 {
-		return fmt.Sprintf("%dd %dh %dm", days, hours, mins)
-	}
-	return fmt.Sprintf("%dh %dm", hours, mins)
 }
 
 func runHealthcheck() int {
