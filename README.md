@@ -1,53 +1,53 @@
 # DockyBoty
 
-Telegram Bot и Telegram Mini App для мониторинга Linux VPS и управления Docker-контейнерами.
+Telegram bot and Mini App for monitoring a Linux VPS and managing Docker containers.
 
-Собирается в один статический Go-бинарник (`CGO_ENABLED=0`) со встроенным фронтендом (`embed.FS`), работает без внешней БД и рассчитан на слабые VPS (ориентир: ~15-25 MB RAM в рантайме, Docker-образ ~8 MB).
+Built as a single static Go binary (`CGO_ENABLED=0`) with embedded frontend assets (`embed.FS`) and no external database. Runs in ~15-25 MB RAM with an ~8 MB Docker image.
 
-## Что внутри
+## Features
 
-- **Метрики хоста**: CPU, RAM, Swap, Load Average, Disk и сеть RX/TX из `/proc` и `statfs`. Стримятся по WebSocket (`/ws/metrics`), история (live + 24h) хранится в памяти в кольцевом буфере.
-- **Docker**: прямой HTTP-клиент к `/var/run/docker.sock` без тяжёлых SDK. Список контейнеров, inspect, stats, start/stop/restart, `df`, очистка неиспользуемых образов (`prune images`) и live-tail логов (`/ws/logs/{id}`).
-- **Алерты**: падения и OOM контейнеров через Docker Events, пороги RAM/Disk с гистерезисом, проверка сроков SSL-сертификатов, cooldown от спама.
-- **Безопасность**: бот отвечает только пользователю с `ADMIN_ID`; REST API проверяет HMAC-SHA256 подпись `Telegram.WebApp.initData`, WebSocket использует одноразовые тикеты (`POST /api/ws-token`) и проверку `Origin`.
-- **Опциональный AI-анализ** (если задан `AI_API_KEY`): разбор логов контейнера (`/analyze <name>` и кнопка в UI) и read-only ассистент (`/ask <вопрос>`).
+- **Host metrics**: CPU, RAM, swap, load average, disk usage, and network RX/TX read from `/proc` and `statfs`. Streamed over `/ws/metrics` with an in-memory ring buffer (live + 24h history).
+- **Docker**: talks directly to `/var/run/docker.sock` over HTTP. List containers, inspect, stats, start/stop/restart, disk usage (`df`), prune unused images, and live log streaming (`/ws/logs/{id}`).
+- **Alerts**: container crash/OOM notifications via Docker events, RAM/disk thresholds with hysteresis, TLS certificate expiry checks, and cooldown deduplication.
+- **Auth**: Telegram bot only responds to `ADMIN_ID`. REST endpoints verify `Telegram.WebApp.initData` (HMAC-SHA256); WebSockets use single-use tickets (`POST /api/ws-token`) and `Origin` checks.
+- **Optional AI helpers** (enabled when `AI_API_KEY` is set): container log triage (`/analyze <name>` or from the UI) and a read-only Q&A command (`/ask <question>`).
 
-## Локальный запуск
+## Local development
 
-Для разработки без Docker и Telegram:
+Run without Docker or Telegram credentials:
 
 ```bash
 DEV_AUTH_BYPASS=true MOCK_DOCKER=true go run ./cmd/dockyboty
 ```
 
-Интерфейс откроется на `http://localhost:8080`.
+Open `http://localhost:8080`.
 
-## Основные переменные окружения
+## Configuration
 
-Полный список в [.env.example](.env.example).
+See [.env.example](.env.example) for the full list of environment variables.
 
-| Переменная | Обязательна | По умолчанию | Описание |
-| --- | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | да (в проде) | - | Токен бота от BotFather |
-| `ADMIN_ID` | да (в проде) | - | Telegram user ID администратора |
-| `WEBAPP_URL` | да (в проде) | - | HTTPS URL, на котором открыт Mini App |
-| `LISTEN_ADDR` | нет | `:8080` | Адрес HTTP-сервера |
-| `DEV_AUTH_BYPASS` | нет | `false` | Отключает проверку auth (только локально) |
-| `MOCK_DOCKER` | нет | `false` | Мок-клиент Docker для локальной разработки |
-| `ALERT_RAM_THRESHOLD` | нет | `90` | Порог алерта по RAM (%) |
-| `ALERT_DISK_THRESHOLD` | нет | `85` | Порог алерта по диску (%) |
-| `ALERT_COOLDOWN` | нет | `15m` | Минимальный интервал повтора алерта |
-| `SSL_DOMAINS` | нет | - | Список доменов через запятую для проверки TLS |
-| `AI_API_KEY` | нет | - | Ключ OpenAI-совместимого API (пусто = выключено) |
+| Variable | Default | Description |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | - | Bot token from BotFather (required in prod) |
+| `ADMIN_ID` | - | Allowed Telegram user ID (required in prod) |
+| `WEBAPP_URL` | - | Public HTTPS URL of the Mini App |
+| `LISTEN_ADDR` | `:8080` | HTTP listen address |
+| `DEV_AUTH_BYPASS` | `false` | Disable auth checks (local dev only) |
+| `MOCK_DOCKER` | `false` | Use in-memory mock Docker client |
+| `ALERT_RAM_THRESHOLD` | `90` | RAM alert threshold (%) |
+| `ALERT_DISK_THRESHOLD` | `85` | Disk alert threshold (%) |
+| `ALERT_COOLDOWN` | `15m` | Minimum interval between repeated alerts |
+| `SSL_DOMAINS` | - | Comma-separated domains for TLS expiry checks |
+| `AI_API_KEY` | - | OpenAI-compatible API key (leave empty to disable) |
 
-## Деплой
+## Deployment
 
-1. Скопировать [docker-compose.yml](docker-compose.yml) на сервер (например, в `/opt/dockyboty`) и создать `.env` по шаблону [.env.example](.env.example).
-2. Настроить Nginx с TLS по примеру [deploy/nginx.conf.example](deploy/nginx.conf.example).
-3. Запустить:
+1. Copy [docker-compose.yml](docker-compose.yml) to your server (e.g. `/opt/dockyboty`) and create `.env` from [.env.example](.env.example).
+2. Configure Nginx with TLS and WebSocket proxying using [deploy/nginx.conf.example](deploy/nginx.conf.example).
+3. Start the container:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-CI/CD настроен в [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml): на push в `main` прогоняются `go test -race ./...`, сборка образа в GHCR и (при `DEPLOY_ENABLED=true` и настроенных SSH-секретах) обновление контейнера на сервере.
+The GitHub Actions workflow in [.github/workflows/ci-deploy.yml](.github/workflows/ci-deploy.yml) runs tests, builds and pushes the image to GHCR on pushes to `main`, and optionally deploys via SSH when `DEPLOY_ENABLED=true`.
